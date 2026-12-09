@@ -1,0 +1,2123 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>html,body{margin:0}</style>
+</head>
+<body>
+<title>Banánová liga</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;800&display=swap">
+<style>
+/* Layout: celoplošné hřiště na plátně; nahoře tabule se skóre, dole hlášky komentátora a smajlíky,
+   menu a čekárna jako panely přes hřiště. Záměrně jeden večerní „stadionový“ vzhled. */
+:root {
+  --bg: #0b1320;
+  --panel: rgba(11, 19, 32, 0.93);
+  --ink: #f6f2e6;
+  --muted: #a8b3c2;
+  --line: rgba(246, 242, 230, 0.14);
+  --banana: #ffd23f;
+  --red: #ec4a3c;
+  --blue: #3d86ec;
+  --grass: #3f9a3c;
+  --f-display: "Lilita One", "Arial Black", system-ui, sans-serif;
+  --f-body: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; overflow: hidden; background: var(--bg); color: var(--ink);
+  font-family: var(--f-body); font-size: 15px; line-height: 1.4;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--banana); outline-offset: 2px; }
+
+/* ---------- HUD ---------- */
+.board {
+  position: fixed; top: calc(10px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 3;
+  display: flex; align-items: stretch; border-radius: 14px; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,.4);
+  font-family: var(--f-display); pointer-events: none;
+}
+.board .tm { display: flex; align-items: center; gap: 8px; padding: 6px 14px; font-size: 18px; white-space: nowrap; }
+.board .tm.r { background: var(--red); }
+.board .tm.b { background: var(--blue); }
+.board .sc { background: #111a28; padding: 4px 16px; font-size: 30px; line-height: 1.1; display: flex; flex-direction: column; align-items: center; min-width: 96px; font-variant-numeric: tabular-nums; }
+.board .clock { font-family: var(--f-body); font-weight: 800; font-size: 12px; color: var(--banana); letter-spacing: .04em; }
+.banner {
+  position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%) rotate(-4deg); z-index: 4; pointer-events: none;
+  font-family: var(--f-display); font-size: clamp(44px, 11vw, 120px); color: var(--banana); text-align: center; line-height: .95;
+  text-shadow: 0 6px 0 #a3561a, 0 12px 30px rgba(0,0,0,.6); white-space: nowrap;
+}
+.banner small { display: block; font-size: .32em; color: var(--ink); text-shadow: 0 3px 0 rgba(0,0,0,.5); margin-top: 8px; }
+.ticker {
+  position: fixed; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 3; pointer-events: none;
+  display: grid; gap: 6px; max-width: min(520px, calc(100% - 24px));
+}
+.ticker div {
+  background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--banana);
+  border-radius: 10px; padding: 7px 12px; font-weight: 700; font-size: 14px; animation: pop .25s ease-out;
+}
+.ticker div.old { opacity: .55; }
+@keyframes pop { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+.emotes {
+  position: fixed; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 3;
+  display: flex; gap: 6px;
+}
+.chip {
+  border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 7px 12px;
+  font-weight: 800; font-size: 14px; cursor: pointer;
+}
+.chip:hover { border-color: rgba(255,255,255,.35); }
+.chip kbd { font-family: var(--f-body); font-size: 11px; color: var(--muted); margin-left: 4px; }
+.topbtns { position: fixed; right: 12px; top: calc(12px + env(safe-area-inset-top, 0px)); z-index: 3; display: flex; gap: 6px; }
+
+/* dotykové ovládání */
+.touch { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+.stick { position: absolute; left: 22px; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.18); pointer-events: auto; touch-action: none; }
+.stick i { position: absolute; left: 40px; top: 40px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.35); }
+.tbtns { position: absolute; right: 18px; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 14px; align-items: flex-end; pointer-events: auto; }
+.tbtn { width: 78px; height: 78px; border-radius: 50%; border: 0; font-family: var(--f-display); font-size: 17px; touch-action: none; box-shadow: 0 6px 0 rgba(0,0,0,.35); }
+.tbtn.kick { background: var(--banana); color: #3a2a00; width: 92px; height: 92px; font-size: 20px; }
+.tbtn.dash { background: #e9e4d6; color: #222; }
+
+/* ---------- panely ---------- */
+.overlay {
+  position: fixed; inset: 0; z-index: 10; overflow-y: auto; display: grid; place-items: center;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  background: radial-gradient(ellipse at 50% 40%, rgba(11,19,32,.35), rgba(11,19,32,.82));
+}
+.card {
+  width: min(720px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 20px;
+  padding: 26px 28px 24px; box-shadow: 0 30px 80px rgba(0,0,0,.55);
+}
+.logo { font-family: var(--f-display); font-size: clamp(44px, 9vw, 72px); line-height: .9; margin: 0; color: var(--banana); text-shadow: 0 5px 0 #a3561a; transform: rotate(-2deg); transform-origin: left; }
+.logo span { color: var(--ink); text-shadow: 0 5px 0 #33404f; }
+.tag { margin: 10px 0 0; color: var(--muted); font-weight: 700; font-size: 16px; }
+h2 { font-family: var(--f-display); font-weight: 400; font-size: 30px; margin: 0; line-height: 1.05; }
+h3 { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; font-weight: 800; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 20px; }
+.grid2 > * { min-width: 0; }
+.field { display: grid; gap: 6px; }
+.field input {
+  background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; font-weight: 800; font-size: 17px; width: 100%; box-sizing: border-box;
+}
+.hats { display: flex; flex-wrap: wrap; gap: 6px; }
+.hat { border: 1px solid var(--line); background: rgba(255,255,255,.04); border-radius: 10px; padding: 6px 9px; cursor: pointer; font-weight: 700; font-size: 13px; }
+.hat[aria-pressed="true"] { border-color: var(--banana); background: rgba(255,210,63,.14); }
+.btn {
+  border: 0; border-radius: 14px; padding: 13px 18px; font-family: var(--f-display); font-size: 19px; cursor: pointer;
+  background: rgba(255,255,255,.08); box-shadow: 0 4px 0 rgba(0,0,0,.35); text-align: left;
+}
+.btn:active { transform: translateY(2px); box-shadow: 0 2px 0 rgba(0,0,0,.35); }
+.btn.primary { background: var(--banana); color: #3a2a00; }
+.btn small { display: block; font-family: var(--f-body); font-weight: 700; font-size: 13px; opacity: .75; margin-top: 2px; }
+.btn[disabled] { opacity: .45; cursor: default; transform: none; }
+.modes { display: grid; gap: 10px; margin-top: 20px; }
+.modes .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pcrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+.legend {
+  position: fixed; left: 50%; top: calc(76px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 3; pointer-events: none;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; max-width: min(820px, calc(100% - 32px));
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; font-size: 13px; font-weight: 700; transition: opacity .6s;
+}
+.legend.fade { opacity: 0; }
+.count { position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%); z-index: 4; pointer-events: none; font-family: var(--f-display); font-size: 140px; color: var(--banana); text-shadow: 0 8px 0 #a3561a, 0 14px 40px rgba(0,0,0,.6); }
+.practice { position: fixed; left: 50%; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 3; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-weight: 800; font-size: 13.5px; white-space: nowrap; }
+.legend span { white-space: nowrap; }
+.legend b { color: var(--banana); font-weight: 800; }
+.is-touch .legend { display: none; }
+.card.wide { width: min(1180px, 100%); }
+.mhead { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
+.mhead .pcrow { margin: 0; }
+.menugrid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 26px; margin-top: 20px; }
+.locker { display: grid; gap: 12px; align-content: start; }
+.locker h3 { margin: 0; }
+.stage { position: relative; height: 300px; border-radius: 16px; overflow: hidden; border: 1px solid var(--line);
+  background: radial-gradient(ellipse at 50% 85%, rgba(255,210,63,.22), transparent 60%), linear-gradient(180deg, #16243a, #0d1726); }
+#preview { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+#preview:active { cursor: grabbing; }
+.stagebar { position: absolute; left: 10px; top: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+.drag { position: absolute; right: 12px; bottom: 10px; font-size: 12px; color: var(--muted); font-weight: 700; pointer-events: none; }
+.cust { display: grid; gap: 8px; }
+.crow { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: center; }
+.crow > span { font-weight: 800; font-size: 13px; color: var(--muted); }
+.sw { width: 28px; height: 28px; border-radius: 50%; border: 2px solid rgba(255,255,255,.18); cursor: pointer; padding: 0; }
+.sw[aria-pressed="true"] { border-color: var(--banana); box-shadow: 0 0 0 3px rgba(255,210,63,.35); }
+.numbox { display: flex; align-items: center; gap: 6px; }
+.numbox input { width: 64px; text-align: center; background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 10px; padding: 6px; font-weight: 800; font-size: 16px; }
+.playcol .modes { margin-top: 0; }
+.joinrow { display: flex; gap: 8px; }
+.joinrow input { flex: 1; min-width: 0; background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-weight: 800; }
+.joinrow .btn { padding: 10px 16px; font-size: 16px; }
+.invite { display: flex; gap: 6px; margin-top: 8px; }
+.invite input { flex: 1; min-width: 0; background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; font-size: 12.5px; }
+.menumsg { border: 1px solid rgba(236,74,60,.6); background: rgba(236,74,60,.12); border-radius: 12px; padding: 10px 12px; font-weight: 700; font-size: 14px; }
+@media (max-width: 960px) { .menugrid { grid-template-columns: 1fr; } .stage { height: 240px; } }
+.setup { display: grid; gap: 10px; border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+.opt { display: grid; grid-template-columns: 120px 1fr; gap: 10px; align-items: center; }
+.opt > span { font-weight: 800; font-size: 13.5px; color: var(--muted); }
+.setup .note { margin: 0; }
+@media (max-width: 640px) { .opt { grid-template-columns: 1fr; gap: 4px; } }
+.matches { display: grid; gap: 8px; margin-top: 8px; }
+.match { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.match b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.match span { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.note { color: var(--muted); font-size: 13.5px; margin: 8px 0 0; }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; font-size: 13.5px; color: #d9dde3; }
+kbd { font-family: var(--f-body); font-weight: 800; font-size: 12px; background: rgba(255,255,255,.08); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+details { margin-top: 16px; }
+summary { cursor: pointer; font-weight: 800; color: var(--muted); }
+.pus { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 14px; font-size: 13.5px; margin-top: 10px; color: #d9dde3; }
+
+/* čekárna online zápasu */
+.lobby {
+  position: fixed; right: 12px; top: calc(70px + env(safe-area-inset-top, 0px)); z-index: 5; width: min(330px, calc(100% - 24px));
+  background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; box-shadow: 0 20px 50px rgba(0,0,0,.45);
+  max-height: calc(100% - 100px); overflow-y: auto;
+}
+.code { font-family: var(--f-display); font-size: 24px; color: var(--banana); }
+.teams { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+.team { border-radius: 12px; padding: 8px 10px; min-width: 0; }
+.team.r { background: rgba(236,74,60,.18); border: 1px solid rgba(236,74,60,.5); }
+.team.b { background: rgba(61,134,236,.18); border: 1px solid rgba(61,134,236,.5); }
+.team b { font-family: var(--f-display); font-weight: 400; font-size: 17px; display: block; }
+.team ul { list-style: none; margin: 4px 0 0; padding: 0; font-size: 13.5px; font-weight: 700; }
+.team li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.lobby .btn { font-size: 16px; padding: 10px 14px; text-align: center; }
+.lobby .acts { display: grid; gap: 8px; }
+
+.awards { display: grid; gap: 8px; margin-top: 16px; }
+.award { display: flex; gap: 12px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.award i { font-style: normal; font-size: 28px; }
+.award div { min-width: 0; }
+.award b { display: block; font-family: var(--f-display); font-weight: 400; font-size: 18px; }
+.award span { color: var(--muted); font-size: 13.5px; }
+.final { font-family: var(--f-display); font-size: 46px; margin-top: 6px; }
+.final .r { color: var(--red); } .final .b { color: var(--blue); }
+
+@media (max-width: 640px) {
+  .grid2, .modes .row { grid-template-columns: 1fr; }
+  .card { padding: 20px 18px; }
+  .board .tm { font-size: 14px; padding: 5px 9px; }
+  .board .tm span { display: none; }
+  .board .sc { font-size: 24px; min-width: 76px; }
+  .emotes { display: none; }
+  .ticker { bottom: calc(176px + env(safe-area-inset-bottom, 0px)); max-width: calc(100% - 24px); }
+  .ticker div { font-size: 13px; }
+  .lobby { top: auto; bottom: 12px; max-height: 55%; }
+}
+.is-touch .ticker { top: calc(62px + env(safe-area-inset-top, 0px)); bottom: auto; left: 12px; max-width: min(360px, 46%); }
+.is-touch .ticker div { font-size: 12px; padding: 5px 9px; }
+.is-touch .emotes { display: flex; top: calc(54px + env(safe-area-inset-top, 0px)); bottom: auto; flex-direction: column; }
+.is-touch .emotes .chip { font-size: 0; padding: 6px 8px; }
+.is-touch .emotes .chip::first-letter { font-size: 18px; }
+.is-touch .emotes kbd { display: none; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+
+<canvas id="game" aria-label="Hřiště"></canvas>
+
+<div class="board" id="board" hidden>
+  <div class="tm r"><span>Knedlíci</span>🥟</div>
+  <div class="sc"><div><span id="scR">0</span> : <span id="scB">0</span></div><div class="clock" id="clock">3:00</div></div>
+  <div class="tm b">🥐<span>Rohlíci</span></div>
+</div>
+<div class="banner" id="banner" hidden></div>
+<div class="count" id="count" hidden></div>
+<div class="practice" id="practice" hidden>Rozcvička: zatím se nepočítá. Výkop spustí ten, kdo zápas založil.</div>
+<div class="ticker" id="ticker" aria-live="polite"></div>
+<div class="topbtns" id="topbtns" hidden>
+  <button class="chip" id="bSound" aria-pressed="false">🔊 Zvuk</button>
+  <button class="chip" id="bVoice" aria-pressed="false" hidden>🎙️ Komentátor</button>
+  <button class="chip" id="bCam">🎥 Kamera</button>
+  <button class="chip" id="bFull">⛶ Celá obrazovka</button>
+  <button class="chip" id="bMenu">Pauza<kbd>Esc</kbd></button>
+</div>
+<div class="legend" id="legend" hidden></div>
+<div class="emotes" id="emotes" hidden>
+  <button class="chip" data-emo="0">😂 Hehe<kbd>1</kbd></button>
+  <button class="chip" data-emo="1">🙈 Sorry<kbd>2</kbd></button>
+  <button class="chip" data-emo="2">😤 Faul!<kbd>3</kbd></button>
+  <button class="chip" data-emo="3">🤝 GG<kbd>4</kbd></button>
+</div>
+<div class="touch" id="touch" hidden>
+  <div class="stick" id="stick"><i id="stickKnob"></i></div>
+  <div class="tbtns"><button class="tbtn dash" id="tDash">Strč</button><button class="tbtn kick" id="tKick">KOP</button></div>
+</div>
+
+<div class="lobby" id="lobby" hidden>
+  <h3>Online zápas</h3>
+  <div class="code" id="lbCode">—</div>
+  <div class="invite" id="lbInvite" hidden><input id="lbLink" readonly aria-label="Odkaz pro kámoše"><button class="chip" id="lbCopy">Kopírovat</button></div>
+  <p class="note" id="lbNote">Kámoši tě najdou v menu pod „Otevřené zápasy“. Než začne výkop, můžete se po hřišti rozehřát.</p>
+  <div class="teams">
+    <div class="team r"><b>🥟 Knedlíci</b><ul id="lbR"></ul></div>
+    <div class="team b"><b>🥐 Rohlíci</b><ul id="lbB"></ul></div>
+  </div>
+  <div class="opts" id="lbOpts">
+    <button class="hat" id="optBots" aria-pressed="true">🤖 Doplnit boty</button>
+    <button class="hat" data-osize="2" aria-pressed="true">2 na 2</button>
+    <button class="hat" data-osize="3" aria-pressed="false">3 na 3</button>
+    <button class="hat" data-osize="4" aria-pressed="false">4 na 4</button>
+    <button class="hat" data-osize="5" aria-pressed="false">5 na 5</button>
+    <span id="olvlBox" style="display:contents"></span>
+    <button class="hat" data-len="120" aria-pressed="false">2 min</button>
+    <button class="hat" data-len="180" aria-pressed="true">3 min</button>
+    <button class="hat" data-len="300" aria-pressed="false">5 min</button>
+  </div>
+  <div class="acts">
+    <button class="btn" id="lbTeam">Přejít do druhého týmu</button>
+    <button class="btn primary" id="lbStart">Výkop!</button>
+    <button class="btn" id="lbLeave">Odejít</button>
+  </div>
+</div>
+
+<div class="overlay" id="menu">
+  <div class="card wide">
+    <div class="mhead">
+      <div><h1 class="logo">Banánová <span>liga</span></h1>
+      <p class="tag">Fotbal, kde nevyhrává ten nejlepší, ale ten, kdo míň uklouzne.</p></div>
+      <div class="pcrow"><button class="chip" id="bInstall" hidden>💻 Nainstalovat jako aplikaci</button><button class="chip" id="bFull2">⛶ Celá obrazovka</button><span class="note" style="margin:0"><kbd>Enter</kbd> spustí hru s boty</span></div>
+    </div>
+    <div class="menugrid">
+    <section class="locker" aria-label="Šatna">
+      <h3>Šatna: tvůj panďulák</h3>
+      <div class="stage">
+        <canvas id="preview" aria-label="Náhled tvého panďuláka"></canvas>
+        <div class="stagebar"><button class="chip" id="bRnd">🎲 Náhodně</button><button class="chip" id="bKit">Dres: 🥟 Knedlíci</button></div>
+        <span class="drag">táhni myší a otáčej</span>
+      </div>
+      <div class="field"><label for="nameIn"><h3>Jméno</h3></label><input id="nameIn" maxlength="14" placeholder="Např. Pepa Kanón" autocomplete="off"></div>
+      <div class="cust" id="cust"></div>
+    </section>
+    <section class="playcol">
+    <div class="modes">
+      <h3 style="margin:4px 0 0">Online s kámoši</h3>
+      <button class="btn primary" id="mHost" disabled>Založit zápas<small id="mHostNote">Připojuji se k online lobby…</small></button>
+      <div class="joinrow" id="joinRow" hidden><input id="codeIn" maxlength="24" placeholder="Kód od kámoše, např. knedlik-42" autocomplete="off"><button class="btn" id="joinBtn">Připojit</button></div>
+      <div class="matches" id="matches"></div>
+      <h3 style="margin:8px 0 0">Bez internetu</h3>
+      <div class="setup">
+        <div class="opt"><span>Kdo hraje</span><div class="hats" data-opt="who">
+          <button class="hat" data-val="solo">🧍 Já proti botům</button><button class="hat" data-val="local2">🧍🧍 Dva na jedné klávesnici</button></div></div>
+        <div class="opt"><span>Kolik na kolik</span><div class="hats" data-opt="size">
+          <button class="hat" data-val="1">1 na 1</button><button class="hat" data-val="2">2 na 2</button><button class="hat" data-val="3">3 na 3</button><button class="hat" data-val="4">4 na 4</button><button class="hat" data-val="5">5 na 5</button></div></div>
+        <div class="opt"><span>Obtížnost botů</span><div class="hats" data-opt="lvl" id="lvlBox"></div></div>
+        <div class="opt"><span>Délka</span><div class="hats" data-opt="mlen">
+          <button class="hat" data-val="120">2 min</button><button class="hat" data-val="180">3 min</button><button class="hat" data-val="300">5 min</button></div></div>
+        <p class="note" id="setupNote"></p>
+        <button class="btn primary" id="mPlay">Hrát<small id="mPlayNote"></small></button>
+      </div>
+    </div>
+    <details>
+      <summary>Jak se hraje</summary>
+      <div class="grid2">
+        <div class="keys">
+          <kbd>WASD</kbd><span>běh (i šipky)</span>
+          <kbd>mezerník</kbd><span>kop: drž a nabij, pusť a pal</span>
+          <kbd>Shift</kbd><span>strčit do soupeře</span>
+          <kbd>1–4</kbd><span>smajlíky</span>
+          <span><kbd>F</kbd> <kbd>G</kbd> / <kbd>Enter</kbd> <kbd>pr. Shift</kbd></span><span>kop a strčení ve hře dvou na jedné klávesnici</span>
+        </div>
+        <p class="note" style="margin:0">Když kop přenabiješ, míč letí kam se mu zachce. Na mobilu je joystick vlevo a tlačítka vpravo, funguje i herní ovladač.</p>
+      </div>
+      <div class="pus">
+        <span>🍌 <b>Banán</b>: za tebou padají slupky</span>
+        <span>🎈 <b>Obří míč</b>: míč nafoukne</span>
+        <span>🧲 <b>Magnet</b>: míč se ti lepí k noze</span>
+        <span>🐄 <b>Kráva</b>: přes hřiště jde kráva</span>
+        <span>🌶️ <b>Chilli</b>: běháš jak splašený</span>
+        <span>🧊 <b>Led</b>: celé hřiště klouže</span>
+        <span>🐔 <b>Slepice</b>: z míče je slepice a utíká</span>
+        <span>🌀 <b>Zmatek</b>: soupeři mají prohozené ovládání</span>
+      </div>
+    </details>
+    </section>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="pauseScreen" hidden>
+  <div class="card" style="width:min(440px,100%)">
+    <h3>Pauza</h3>
+    <h2 id="pauseTitle">Dej si kofolu</h2>
+    <p class="note" id="pauseNote"></p>
+    <div class="modes">
+      <button class="btn primary" id="pResume">Pokračovat<small>Esc</small></button>
+      <button class="btn" id="pRestart">Začít znovu<small>R</small></button>
+      <button class="btn" id="pMenu">Do menu<small>Q</small></button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="endScreen" hidden>
+  <div class="card">
+    <h3 id="endEyebrow">Konec zápasu</h3>
+    <h2 id="endTitle">Vyhráli Knedlíci</h2>
+    <div class="final"><span class="r" id="endR">0</span> : <span class="b" id="endB">0</span></div>
+    <div class="awards" id="awards"></div>
+    <div class="modes"><div class="row">
+      <button class="btn primary" id="endAgain">Odveta<small>Enter nebo R</small></button>
+      <button class="btn" id="endMenu">Zpět do menu<small>Esc</small></button>
+    </div></div>
+    <p class="note" id="endNote"></p>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+(() => {
+/* =====================================================================
+   KONSTANTY
+===================================================================== */
+const W = 1000, H = 600, GY0 = 228, GY1 = 372, GD = 46, PR = 17, BR = 10, BIG_R = 27;
+const TEAM = [
+  { name: 'Knedlíci', icon: '🥟', col: '#ec4a3c', dark: '#a12d22', light: '#ff8a7a' },
+  { name: 'Rohlíci', icon: '🥐', col: '#3d86ec', dark: '#1f56a6', light: '#8ab8ff' },
+];
+const HATS = [
+  { id: 'none', label: 'Nic' }, { id: 'cap', label: '🧢 Kšiltovka' }, { id: 'crown', label: '👑 Koruna' },
+  { id: 'viking', label: '🪓 Viking' }, { id: 'chef', label: '👨‍🍳 Kuchař' }, { id: 'party', label: '🎉 Párty' },
+  { id: 'top', label: '🎩 Cylindr' }, { id: 'beret', label: '🥖 Baret' },
+  { id: 'afro', label: '🧑‍🦱 Afro' }, { id: 'cir', label: '🦔 Číro' }, { id: 'culiky', label: '🎀 Culíky' }, { id: 'plesh', label: '🥚 Pleška' },
+];
+HATS[0].label = '🫥 Holohlavý';
+// vzhled panďuláka: pleť, obličej, oči, kopačky, číslo, barva vlasů (krátký řetězec, posílá se po síti)
+const SKINS = ['#f7d9bb', '#f2c79b', '#d9a477', '#a8714e', '#6b4430'];
+const FACES = [{ id: 'none', label: 'Nic' }, { id: 'knir', label: '🥸 Knír' }, { id: 'vous', label: '🧔 Plnovous' }, { id: 'bryle', label: '🤓 Brýle' }, { id: 'slun', label: '😎 Sluneční brýle' }, { id: 'monokl', label: '🧐 Monokl' }];
+const EYES = [{ id: 'norm', label: '👀 Normální' }, { id: 'kuk', label: '😳 Vykulené' }, { id: 'spi', label: '😪 Ospalé' }, { id: 'sil', label: '🤪 Šilhavé' }];
+const SHOES = ['#202226', '#f4f4f4', '#ff3d7f', '#2fd06b', '#ffd23f', '#ff7a1a'];
+const HAIRS = ['#2a1c14', '#6b3e1e', '#e0b050', '#d23b1f', '#8a9099', '#3d6df0'];
+const LOOK_KEYS = [['skin', SKINS.length], ['face', FACES.length], ['eyes', EYES.length], ['shoes', SHOES.length], ['num', 100], ['hair', HAIRS.length]];
+function lookStr(m) { return LOOK_KEYS.map(([k, n]) => clampInt(m[k], 0, n - 1)).join('.'); }
+function parseLook(str) {
+  const a = String(str || '').split('.').map((x) => parseInt(x, 10)), o = {};
+  LOOK_KEYS.forEach(([k, n], i) => { o[k] = Number.isFinite(a[i]) ? clampInt(a[i], 0, n - 1) : (k === 'num' ? 10 : k === 'skin' ? 1 : 0); });
+  if (o.num < 1) o.num = 1;
+  return o;
+}
+function clampInt(v, a, b) { v = Math.round(+v); return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : a; }
+function seededLook(id) {
+  let h = 7; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const r = () => ((h = (h * 1103515245 + 12345) >>> 0) / 4294967296);
+  return lookStr({ skin: (r() * SKINS.length) | 0, face: (r() * FACES.length) | 0, eyes: r() < 0.6 ? 0 : (r() * EYES.length) | 0, shoes: (r() * SHOES.length) | 0, num: 1 + ((r() * 98) | 0), hair: (r() * HAIRS.length) | 0 });
+}
+const PU = {
+  banan: { e: '🍌', n: 'banán' }, obr: { e: '🎈', n: 'obří míč' }, magnet: { e: '🧲', n: 'magnet' }, krava: { e: '🐄', n: 'krávu' },
+  chilli: { e: '🌶️', n: 'chilli' }, led: { e: '🧊', n: 'led' }, slepice: { e: '🐔', n: 'slepici' }, zmatek: { e: '🌀', n: 'zmatek' },
+};
+const PU_KEYS = Object.keys(PU);
+const EMOTES = ['😂 Hehe', '🙈 Sorry', '😤 Faul!', '🤝 GG'];
+const BOT_NAMES = ['Bot Pepa', 'Robo-Jarmila', 'Bot Kecal', 'Bot Franta', 'Plechový Lojza', 'Bot Božena', 'R2-Dežo', 'Bot Ferda', 'Kyber-Karel', 'Robo-Vlasta', 'Bot Mirek', 'Šroubek Zdeněk'];
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = (a) => a[(Math.random() * a.length) | 0];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const hyp = Math.hypot;
+const $ = (id) => document.getElementById(id);
+
+/* =====================================================================
+   KOMENTÁTOR
+===================================================================== */
+const LINES = {
+  goal: ['GÓÓÓL! {a} to tam napral jako knedlík do omáčky!', '{a} skóruje! Brankář ještě pořád hledá, kudy to letělo.', 'Gól! {a} si právě řekl o novou smlouvu. Asi v trafice.', '{a} střílí… a je to tam! Babička v hledišti omdlela.', 'To je GÓL! {a}, to byla bomba jak z Prazdroje.'],
+  owngoal: ['Vlastňák! {a} si to dal sám. Asi chtěl potěšit soupeře.', '{a} skóruje do vlastní sítě. Spoluhráči se tváří, že ho neznají.', 'Vlastní gól od {a}. Tohle se bude ukazovat na Silvestra.', '{a} si spletl branku. Stává se. Hlavně jemu.'],
+  practice: ['Gól se zatím nepočítá, ale {a} se rozhodně rozehřál.', '{a} trénuje střelbu. Brankář trénuje koukání.'],
+  shove: ['{a} poslal {b} k zemi. Rozhodčí zrovna kouká do mobilu.', '{b} letí vzduchem! Pilotem dne je {a}.', '{a} vrazil do {b} jako tramvaj na Slovanech.', '{b} vidí hvězdičky. Dodal je {a}.'],
+  slip: ['{a} šlápl na banán. Klasika.', '{a} uklouzl. Banánová liga v celé své kráse.', '{a} předvádí krasobruslení. Bohužel nedobrovolně.', 'Slupka sestřelila {a}. Banány 1, lidi 0.'],
+  shank: ['{a} to přepálil. Míč letí někam do Rokycan.', 'Ten kop od {a} si pamatuje každý kotník v okolí.', '{a} nabil tak, že ani míč neví, kam letí.'],
+  post: ['TYČKA! Zvonilo to až na náměstí.', 'Tyč! Tohle bolelo i tu tyčku.'],
+  pu: ['{a} sebral {b}. To bude průšvih.', '{a} má {b}. Všichni se bojíme.', '{b} pro {a}! Kdo to tam vůbec položil?'],
+  krava: ['Na hřiště vběhla kráva. Nikdo neví čí.', 'Kráva na hřišti! Prý jde jen na kus řeči.'],
+  slepice: ['Míč se proměnil ve slepici. Fotbal skončil, začal chov drůbeže.'],
+  led: ['Někdo zamrazil trávník. Bruslaři, na start!'],
+  zmatek: ['Soupeři mají prohozené ovládání. Teď uvidíme, kdo umí řídit.'],
+  kick: ['Výkop! Ať vyhraje ten, kdo míň uklouzne.', 'Začínáme! Kofola pro vítěze je už v ledu.'],
+  last: ['Poslední minuta! Teď už se hraje o kofolu.', 'Minuta do konce. Nervy jako špagáty.'],
+  golden: ['Prodloužení! Zlatý gól rozhodne. Kdo dá, ten bere.'],
+  end: ['Konec zápasu! Hráči jdou na párek.', 'Píská se konec. Trávník potřebuje terapii.'],
+  join: ['{a} přiběhl na hřiště. Rozcvička vynechána.', 'Vítáme {a}! Kopačky prý půjčené.'],
+};
+const fmtLine = (k, a = '', b = '') => pick(LINES[k] || ['']).replaceAll('{a}', a).replaceAll('{b}', b);
+
+/* =====================================================================
+   ZVUK (syntetický, bez souborů)
+===================================================================== */
+const Snd = {
+  ctx: null, on: true,
+  init() {
+    if (this.ctx) { this.ctx.resume?.(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    this.ctx = new AC(); this.out = this.ctx.createGain(); this.out.gain.value = 0.5; this.out.connect(this.ctx.destination);
+    const len = this.ctx.sampleRate; const buf = this.ctx.createBuffer(1, len, len); const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    this.noise = buf;
+  },
+  ok() { return this.ctx && this.on; },
+  tone(type, f0, f1, dur, vol = 0.2, when = 0) {
+    if (!this.ok()) return;
+    const c = this.ctx, t = c.currentTime + when, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(this.out); o.start(t); o.stop(t + dur + 0.02);
+  },
+  burst(dur, f, q, vol, when = 0, type = 'bandpass') {
+    if (!this.ok()) return;
+    const c = this.ctx, t = c.currentTime + when, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noise; fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.05, dur / 3)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(fl); fl.connect(g); g.connect(this.out); s.start(t); s.stop(t + dur + 0.05);
+  },
+  kick(p) { this.tone('sine', 160, 45, 0.16, 0.35 + p * 0.25); this.burst(0.06, 1800, 1, 0.12); },
+  post() { this.tone('triangle', 900, 860, 0.5, 0.18); this.tone('triangle', 1350, 1300, 0.4, 0.08); },
+  whistle(n = 1) { for (let i = 0; i < n; i++) { this.tone('sine', 2900, 2700, 0.32, 0.12, i * 0.42); this.tone('sine', 3150, 3000, 0.32, 0.06, i * 0.42); } },
+  cheer() { this.burst(2.2, 900, 0.4, 0.35); this.burst(1.6, 2400, 0.6, 0.12, 0.2); },
+  boo() { this.tone('sawtooth', 160, 110, 1.1, 0.06); this.burst(1.2, 400, 0.6, 0.15); },
+  boing() { this.tone('sine', 220, 880, 0.18, 0.18); this.tone('sine', 880, 330, 0.25, 0.12, 0.18); },
+  slip() { this.tone('square', 300, 1400, 0.35, 0.07); this.tone('sine', 1400, 200, 0.4, 0.1, 0.3); },
+  shove() { this.tone('sine', 120, 40, 0.25, 0.4); this.burst(0.12, 500, 1, 0.2); },
+  moo() { if (!this.ok()) return; const c = this.ctx, t = c.currentTime, o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(140, t); o.frequency.linearRampToValueAtTime(118, t + 0.9); o.frequency.linearRampToValueAtTime(95, t + 1.3);
+    f.type = 'lowpass'; f.frequency.value = 600; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
+    o.connect(f); f.connect(g); g.connect(this.out); o.start(t); o.stop(t + 1.5); },
+  cluck() { for (let i = 0; i < 3; i++) this.tone('square', 700 + i * 60, 1100, 0.06, 0.05, i * 0.09); },
+  pick() { this.tone('square', 660, 1320, 0.12, 0.08); this.tone('square', 990, 1980, 0.12, 0.06, 0.08); },
+};
+
+/* =====================================================================
+   SIMULACE (hraje ji jen hostitel; ostatní dostávají stav)
+===================================================================== */
+class Sim {
+  constructor() {
+    this.players = []; this.ball = { x: W / 2, y: H / 2, vx: 0, vy: 0, r: BR, a: 0 };
+    this.score = [0, 0]; this.len = 180; this.time = 180; this.golden = false; this.phase = 'wait'; this.pt = 0;
+    this.items = []; this.peels = []; this.cow = null; this.fx = { led: 0, obr: 0, slepice: 0, magnet: 0, magnetBy: '', chick: 0 };
+    this.ev = []; this.seq = 0; this.puT = 6; this.last = null; this.lastMin = false; this.awards = null; this.practice = true;
+  }
+  event(t, a = '', b = '') { this.ev.push([++this.seq, t, a, b]); if (this.ev.length > 10) this.ev.shift(); }
+  find(id) { return this.players.find((p) => p.id === id); }
+  addPlayer(id, name, team, hat, bot = false, look = '') {
+    if (this.find(id)) return this.find(id);
+    const p = { id, name, team, hat, bot, look: look || seededLook(id), x: team ? W * 0.75 : W * 0.25, y: H / 2 + rnd(-120, 120), vx: 0, vy: 0, face: team ? Math.PI : 0,
+      stun: 0, slip: 0, spin: 0, chilli: 0, zmatek: 0, banan: 0, banT: 0, dashCd: 0, dashT: 0, cel: 0, kickArm: null,
+      kseq: -1, dseq: -1, st: { g: 0, og: 0, slip: 0, shove: 0, kick: 0, pu: 0 }, ai: { k: 0, d: 0, t: 0, role: Math.random() } };
+    this.players.push(p);
+    return p;
+  }
+  removePlayer(id) { this.players = this.players.filter((p) => p.id !== id); }
+  teamCount(t) { return this.players.filter((p) => p.team === t).length; }
+  startMatch() {
+    this.score = [0, 0]; this.time = this.len; this.golden = false; this.lastMin = false; this.awards = null; this.practice = false;
+    this.items = []; this.peels = []; this.cow = null; for (const k in this.fx) this.fx[k] = k === 'magnetBy' ? '' : 0;
+    for (const p of this.players) p.st = { g: 0, og: 0, slip: 0, shove: 0, kick: 0, pu: 0 };
+    this.kickoff(Math.random() < 0.5 ? 0 : 1); this.event('start');
+  }
+  kickoff(team) {
+    this.phase = 'kick'; this.pt = 2.5;
+    const b = this.ball; Object.assign(b, { x: W / 2, y: H / 2, vx: 0, vy: 0, a: 0 });
+    for (const t of [0, 1]) {
+      const ps = this.players.filter((p) => p.team === t);
+      ps.forEach((p, i) => {
+        const n = ps.length, dx = t === 0 ? -1 : 1;
+        const row = i === 0 && t === team ? 0 : 1;
+        const kicking = t === team;
+        p.x = W / 2 + dx * (row === 0 ? 40 : kicking ? 120 + (i % 2) * 130 : 170 + (i % 3) * 110);
+        p.y = H / 2 + (n === 1 ? 0 : ((i / Math.max(1, n - 1)) - 0.5) * 320);
+        if (row === 0) p.y = H / 2;
+        p.vx = p.vy = 0; p.stun = p.slip = 0; p.cel = 0; p.face = t ? Math.PI : 0;
+      });
+    }
+  }
+  step(dt, inputs) {
+    const f = dt * 60;
+    // fáze
+    if (this.phase === 'kick') { this.pt -= dt; if (this.pt <= 0) { this.phase = 'play'; this.event('whistle'); } }
+    else if (this.phase === 'goal') { this.pt -= dt; if (this.pt <= 0) { if (this.ended) { this.finish(); } else this.kickoff(this.goalTeam === 0 ? 1 : 0); } }
+    else if (this.phase === 'play' && !this.practice) {
+      if (!this.golden) {
+        this.time -= dt;
+        if (this.time < 60 && !this.lastMin && this.len > 60) { this.lastMin = true; this.event('last'); }
+        if (this.time <= 0) {
+          this.time = 0;
+          if (this.score[0] === this.score[1]) { this.golden = true; this.event('golden'); }
+          else { this.finish(); }
+        }
+      }
+    }
+    if (this.phase === 'end') { this.pt -= dt; }
+    const frozen = this.phase === 'kick';
+    for (const k of ['led', 'obr', 'slepice', 'magnet']) this.fx[k] = Math.max(0, this.fx[k] - dt);
+    this.ball.r += ((this.fx.obr > 0 ? BIG_R : BR) - this.ball.r) * Math.min(1, dt * 6);
+    const ice = this.fx.led > 0;
+    // hráči
+    for (const p of this.players) {
+      const inp = inputs.get(p.id) || { mx: 0, my: 0, ks: p.kseq, kp: 0, ds: p.dseq };
+      p.stun = Math.max(0, p.stun - dt); p.slip = Math.max(0, p.slip - dt); p.chilli = Math.max(0, p.chilli - dt);
+      p.zmatek = Math.max(0, p.zmatek - dt); p.dashCd = Math.max(0, p.dashCd - dt); p.dashT = Math.max(0, p.dashT - dt); p.cel = Math.max(0, p.cel - dt);
+      if (p.slip > 0) p.spin += dt * 18;
+      let mx = inp.mx || 0, my = inp.my || 0;
+      const m = hyp(mx, my); if (m > 1) { mx /= m; my /= m; }
+      if (p.zmatek > 0) { mx = -mx; my = -my; }
+      const ctl = !frozen && p.stun <= 0 && p.slip <= 0;
+      if (ctl) {
+        const acc = (ice ? 0.17 : 0.42) * (p.chilli > 0 ? 1.7 : 1);
+        p.vx += mx * acc * f; p.vy += my * acc * f;
+        if (m > 0.2) p.face = Math.atan2(my, mx);
+      }
+      const damp = Math.pow(p.slip > 0 ? 0.975 : ice ? 0.986 : 0.9, f);
+      p.vx *= damp; p.vy *= damp;
+      // strčení
+      if (inp.ds !== undefined && inp.ds !== p.dseq) {
+        p.dseq = inp.ds;
+        if (ctl && p.dashCd <= 0) {
+          const dx = m > 0.2 ? mx : Math.cos(p.face), dy = m > 0.2 ? my : Math.sin(p.face);
+          p.vx += dx * 7.5; p.vy += dy * 7.5; p.dashT = 0.28; p.dashCd = 1.5; this.event('dash', p.id);
+        }
+      }
+      // kop
+      if (inp.ks !== undefined && inp.ks !== p.kseq) {
+        p.kseq = inp.ks;
+        if (!frozen && p.stun <= 0) p.kickArm = { pow: clamp(inp.kp || 0, 0, 1.6), t: 0.16 };
+      }
+      if (p.kickArm) {
+        const b = this.ball, d = hyp(b.x - p.x, b.y - p.y);
+        if (d < PR + b.r + 9) {
+          let ang = Math.atan2(b.y - p.y, b.x - p.x);
+          const pow = p.kickArm.pow;
+          if (pow > 1.05) { ang += rnd(-1, 1) * (0.5 + (pow - 1.05) * 2); this.event('shank', p.id); }
+          const sp = 4.5 + Math.min(pow, 1.2) * 8;
+          b.vx = Math.cos(ang) * sp + p.vx * 0.25; b.vy = Math.sin(ang) * sp + p.vy * 0.25;
+          this.touch(p); p.st.kick++; p.kickArm = null; this.event('kick', p.id, Math.round(Math.min(pow, 1.3) * 10));
+        } else { p.kickArm.t -= dt; if (p.kickArm.t <= 0) p.kickArm = null; }
+      }
+      if (!frozen) { p.x += p.vx * f; p.y += p.vy * f; }
+      // banánové slupky
+      if (p.banan > 0) {
+        p.banT -= dt;
+        if (p.banT <= 0) { p.banT = 0.55; p.banan--; this.peels.push({ x: p.x - Math.cos(p.face) * 26, y: p.y - Math.sin(p.face) * 26, t: 16, owner: p.id, safe: 0.8 }); }
+      }
+      // hranice hřiště
+      const inGoal = p.y > GY0 && p.y < GY1;
+      const minX = inGoal ? -GD + PR : PR, maxX = inGoal ? W + GD - PR : W - PR;
+      if (p.x < minX) { p.x = minX; p.vx *= -0.4; } if (p.x > maxX) { p.x = maxX; p.vx *= -0.4; }
+      if (p.y < PR) { p.y = PR; p.vy *= -0.4; } if (p.y > H - PR) { p.y = H - PR; p.vy *= -0.4; }
+      if (p.x < 0 || p.x > W) { if (p.y < GY0 + PR) p.y = GY0 + PR; if (p.y > GY1 - PR) p.y = GY1 - PR; }
+    }
+    // srážky hráčů
+    const ps = this.players;
+    for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+      const a = ps[i], b = ps[j], dx = b.x - a.x, dy = b.y - a.y, d = hyp(dx, dy), min = PR * 2;
+      if (d > 0 && d < min) {
+        const nx = dx / d, ny = dy / d, ov = (min - d) / 2;
+        a.x -= nx * ov; a.y -= ny * ov; b.x += nx * ov; b.y += ny * ov;
+        const rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+        if (rv < 0) { const j2 = -rv * 0.75; a.vx -= nx * j2; a.vy -= ny * j2; b.vx += nx * j2; b.vy += ny * j2; }
+        for (const [s, v, sg] of [[a, b, 1], [b, a, -1]]) {
+          if (s.dashT > 0 && s.team !== v.team && v.stun <= 0) {
+            v.vx += nx * sg * 9; v.vy += ny * sg * 9; v.stun = 1.1; s.dashT = 0; s.st.shove++;
+            this.event('shove', s.id, v.id);
+            if (this.ball && hyp(this.ball.x - v.x, this.ball.y - v.y) < 60) { this.ball.vx += nx * sg * 3; this.ball.vy += ny * sg * 3; }
+          }
+        }
+      }
+    }
+    // míč
+    const b = this.ball;
+    if (this.fx.slepice > 0 && !frozen) {
+      this.fx.chick -= dt;
+      if (this.fx.chick <= 0) { this.fx.chick = rnd(0.35, 0.8); const a = rnd(0, Math.PI * 2); b.vx += Math.cos(a) * 3.2; b.vy += Math.sin(a) * 3.2; this.event('cluck'); }
+    }
+    if (this.fx.magnet > 0) {
+      const h = this.find(this.fx.magnetBy);
+      if (h) {
+        const tx = h.x + Math.cos(h.face) * (PR + b.r + 4), ty = h.y + Math.sin(h.face) * (PR + b.r + 4), d = hyp(tx - b.x, ty - b.y);
+        if (d < 150) { b.vx += (tx - b.x) * 0.02 * f; b.vy += (ty - b.y) * 0.02 * f; b.vx *= Math.pow(0.9, f); b.vy *= Math.pow(0.9, f); }
+      }
+    }
+    if (!frozen) { b.x += b.vx * f; b.y += b.vy * f; }
+    const bd = Math.pow(ice ? 0.993 : 0.983, f); b.vx *= bd; b.vy *= bd;
+    b.a += hyp(b.vx, b.vy) * 0.05 * f * (b.vx >= 0 ? 1 : -1);
+    for (const p of ps) {
+      const dx = b.x - p.x, dy = b.y - p.y, d = hyp(dx, dy), min = PR + b.r;
+      if (d > 0 && d < min) {
+        const nx = dx / d, ny = dy / d;
+        b.x = p.x + nx * min; b.y = p.y + ny * min;
+        const rv = (b.vx - p.vx) * nx + (b.vy - p.vy) * ny;
+        if (rv < 0) { b.vx -= nx * rv * 1.5; b.vy -= ny * rv * 1.5; }
+        this.touch(p);
+      }
+    }
+    // kráva
+    if (this.cow) {
+      const c = this.cow; c.t -= dt; c.x += c.vx * f; c.y += c.vy * f; c.wob += dt;
+      if (c.x < 60 || c.x > W - 60) c.vx *= -1;
+      for (const o of [...ps, b]) {
+        const r = o === b ? b.r : PR, dx = o.x - c.x, dy = o.y - c.y, d = hyp(dx, dy), min = 36 + r;
+        if (d > 0 && d < min) { const nx = dx / d, ny = dy / d; o.x = c.x + nx * min; o.y = c.y + ny * min; o.vx += nx * 2.5; o.vy += ny * 2.5; }
+      }
+      if (c.t <= 0 || c.y > H + 80 || c.y < -80) this.cow = null;
+    }
+    // tyčky
+    for (const [px, py] of [[0, GY0], [0, GY1], [W, GY0], [W, GY1]]) {
+      const dx = b.x - px, dy = b.y - py, d = hyp(dx, dy), min = b.r + 6;
+      if (d > 0 && d < min) {
+        const nx = dx / d, ny = dy / d; b.x = px + nx * min; b.y = py + ny * min;
+        const rv = b.vx * nx + b.vy * ny; if (rv < 0) { b.vx -= nx * rv * 1.8; b.vy -= ny * rv * 1.8; if (-rv > 3) this.event('post'); }
+      }
+    }
+    // stěny a branky
+    const inMouth = b.y > GY0 && b.y < GY1;
+    if (b.y < b.r) { b.y = b.r; b.vy = Math.abs(b.vy) * 0.75; }
+    if (b.y > H - b.r) { b.y = H - b.r; b.vy = -Math.abs(b.vy) * 0.75; }
+    if (!inMouth || this.phase !== 'play') {
+      if (b.x < b.r && !(inMouth && b.x < 0)) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.75; }
+      if (b.x > W - b.r && !(inMouth && b.x > W)) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * 0.75; }
+    }
+    if (b.x < 0 || b.x > W) {
+      if (b.y < GY0 + b.r) { b.y = GY0 + b.r; b.vy = Math.abs(b.vy) * 0.5; }
+      if (b.y > GY1 - b.r) { b.y = GY1 - b.r; b.vy = -Math.abs(b.vy) * 0.5; }
+      if (b.x < -GD + b.r) { b.x = -GD + b.r; b.vx = Math.abs(b.vx) * 0.3; }
+      if (b.x > W + GD - b.r) { b.x = W + GD - b.r; b.vx = -Math.abs(b.vx) * 0.3; }
+    }
+    if (this.phase === 'play' && (b.x < -b.r * 0.6 || b.x > W + b.r * 0.6)) this.goal(b.x < 0 ? 1 : 0);
+    // slupky
+    for (const pe of this.peels) { pe.t -= dt; pe.safe -= dt; }
+    this.peels = this.peels.filter((pe) => pe.t > 0);
+    for (const p of ps) for (const pe of this.peels) {
+      if (pe.t > 0 && hyp(p.x - pe.x, p.y - pe.y) < PR + 10 && !(pe.owner === p.id && pe.safe > 0) && p.slip <= 0) {
+        pe.t = 0; p.slip = 1.4; p.vx *= 1.5; p.vy *= 1.5; if (hyp(p.vx, p.vy) < 3) { p.vx += rnd(-3, 3); p.vy += rnd(-3, 3); }
+        p.st.slip++; this.event('slip', p.id);
+      }
+    }
+    // vylepšení
+    if (this.phase === 'play' || this.phase === 'wait') {
+      this.puT -= dt;
+      if (this.puT <= 0 && this.items.length < 2) {
+        this.puT = rnd(9, 14);
+        this.items.push({ type: pick(PU_KEYS), x: rnd(150, W - 150), y: rnd(80, H - 80), t: 14 });
+      }
+    }
+    for (const it of this.items) it.t -= dt;
+    this.items = this.items.filter((it) => it.t > 0);
+    for (const p of ps) for (const it of this.items) {
+      if (it.t > 0 && hyp(p.x - it.x, p.y - it.y) < PR + 18) { it.t = 0; this.power(p, it.type); }
+    }
+  }
+  touch(p) { if (!this.last || this.last.id !== p.id) this.last = { id: p.id, team: p.team }; }
+  power(p, type) {
+    p.st.pu++; this.event('pu', p.id, type);
+    if (type === 'banan') { p.banan = 4; p.banT = 0.3; }
+    if (type === 'obr') this.fx.obr = 10;
+    if (type === 'magnet') { this.fx.magnet = 6; this.fx.magnetBy = p.id; }
+    if (type === 'krava') { const top = Math.random() < 0.5; this.cow = { x: rnd(250, W - 250), y: top ? -40 : H + 40, vx: rnd(-0.4, 0.4), vy: top ? 0.75 : -0.75, t: 16, wob: 0 }; this.event('krava'); }
+    if (type === 'chilli') p.chilli = 7;
+    if (type === 'led') { this.fx.led = 10; this.event('led'); }
+    if (type === 'slepice') { this.fx.slepice = 9; this.fx.chick = 0.3; this.event('slepice'); }
+    if (type === 'zmatek') { for (const o of this.players) if (o.team !== p.team) o.zmatek = 6; this.event('zmatek'); }
+  }
+  goal(scoringTeam) {
+    const own = this.last && this.last.team !== scoringTeam;
+    const who = this.last ? this.find(this.last.id) : null;
+    this.goalTeam = scoringTeam;
+    if (this.practice) { this.event('practice', who?.id || ''); this.kickoffSoft(); return; }
+    this.score[scoringTeam]++;
+    if (who) { if (own) who.st.og++; else { who.st.g++; who.cel = 2.6; } }
+    this.event(own ? 'owngoal' : 'goal', who?.id || '', scoringTeam);
+    this.phase = 'goal'; this.pt = 2.8;
+    if (this.golden) this.ended = true;
+  }
+  kickoffSoft() { Object.assign(this.ball, { x: W / 2, y: H / 2, vx: 0, vy: 0 }); this.last = null; }
+  finish() {
+    this.ended = false; this.phase = 'end'; this.pt = 9999; this.event('end');
+    const ps = this.players, best = (k) => ps.reduce((a, p) => (p.st[k] > (a?.st[k] || 0) ? p : a), null);
+    const aw = [];
+    const g = best('g'); if (g) aw.push(['🏆', 'Král zápasu', g.id, `${g.st.g} ${g.st.g === 1 ? 'gól' : g.st.g < 5 ? 'góly' : 'gólů'}`]);
+    const og = best('og'); if (og) aw.push(['🙈', 'Vlastňák roku', og.id, `${og.st.og}× do vlastní sítě`]);
+    const sl = best('slip'); if (sl) aw.push(['🍌', 'Banánový krasobruslař', sl.id, `${sl.st.slip}× uklouzl`]);
+    const sh = best('shove'); if (sh) aw.push(['🚜', 'Buldozer', sh.id, `${sh.st.shove}× poslal soupeře k zemi`]);
+    const k = best('kick'); if (k) aw.push(['🦵', 'Nejpilnější noha', k.id, `${k.st.kick} kopů`]);
+    const pu = best('pu'); if (pu) aw.push(['🎁', 'Sběratel blbostí', pu.id, `${pu.st.pu} vylepšení`]);
+    this.awards = aw;
+  }
+  backToWait() { this.phase = 'wait'; this.practice = true; this.awards = null; this.items = []; this.peels = []; this.cow = null; this.kickoffSoft(); }
+
+  /* ---- přenos stavu ---- */
+  pack() {
+    const r = (v) => Math.round(v), r10 = (v) => Math.round(v * 10);
+    const flags = (p) => (p.stun > 0 ? 1 : 0) | (p.slip > 0 ? 2 : 0) | (p.chilli > 0 ? 4 : 0) | (p.zmatek > 0 ? 8 : 0) | (p.dashT > 0 ? 16 : 0) | (p.banan > 0 ? 32 : 0) | (p.bot ? 64 : 0) | (p.cel > 0 ? 128 : 0);
+    const b = this.ball;
+    return {
+      bl: this.botLevel ?? 1, ph: this.phase, pt: r10(this.pt), tm: r10(this.time), len: this.len, gd: this.golden ? 1 : 0, pr: this.practice ? 1 : 0, sc: this.score,
+      b: [r(b.x), r(b.y), r10(b.vx), r10(b.vy), r10(b.r), Math.round(b.a * 100) / 100],
+      p: this.players.map((p) => [p.id, r(p.x), r(p.y), r10(p.vx), r10(p.vy), flags(p), Math.round(p.face * 100) / 100, Math.round(p.spin * 10) / 10]),
+      ro: this.players.map((p) => [p.id, p.name, p.team, p.hat, p.look]),
+      it: this.items.map((i) => [i.type, r(i.x), r(i.y)]),
+      pe: this.peels.map((e) => [r(e.x), r(e.y)]),
+      cow: this.cow ? [r(this.cow.x), r(this.cow.y), r10(this.cow.vx)] : 0,
+      fx: [r10(this.fx.led), r10(this.fx.obr), r10(this.fx.slepice), r10(this.fx.magnet), this.fx.magnetBy],
+      ev: this.ev, aw: this.awards,
+    };
+  }
+  static unpack(s) {
+    const sim = new Sim();
+    sim.phase = s.ph === 'goal' ? 'kick' : s.ph; sim.pt = s.ph === 'goal' ? 2 : s.pt / 10; sim.time = s.tm / 10; sim.len = s.len; sim.golden = !!s.gd; sim.practice = !!s.pr;
+    sim.score = [...s.sc]; sim.awards = s.aw; sim.botLevel = s.bl ?? 1;
+    Object.assign(sim.ball, { x: s.b[0], y: s.b[1], vx: s.b[2] / 10, vy: s.b[3] / 10, r: s.b[4] / 10 });
+    for (const [id, name, team, hat, look] of s.ro) {
+      const q = s.p.find((x) => x[0] === id); const p = sim.addPlayer(id, name, team, hat, q ? !!(q[5] & 64) : false, look);
+      if (q) { p.x = q[1]; p.y = q[2]; p.vx = q[3] / 10; p.vy = q[4] / 10; p.face = q[6]; }
+    }
+    sim.seq = s.ev.length ? s.ev[s.ev.length - 1][0] : 0;
+    if (s.ph === 'goal') sim.kickoff(0);
+    return sim;
+  }
+}
+
+/* =====================================================================
+   BOTI
+===================================================================== */
+const LEVELS = [
+  { id: 'lehka', label: '😴 Lehká', spd: 0.6, react: 0.5, err: 0.7, kmin: 0.2, kmax: 0.7, shank: 0.18, dash: 0.002, lead: 0, aim: 1.2, keeper: false },
+  { id: 'normal', label: '🙂 Normální', spd: 0.8, react: 0.28, err: 0.35, kmin: 0.35, kmax: 0.95, shank: 0.1, dash: 0.007, lead: 4, aim: 0.75, keeper: false },
+  { id: 'tezka', label: '😈 Těžká', spd: 0.93, react: 0.13, err: 0.15, kmin: 0.55, kmax: 1.0, shank: 0.04, dash: 0.014, lead: 9, aim: 0.5, keeper: true },
+  { id: 'legenda', label: '🔥 Legenda', spd: 1.0, react: 0.05, err: 0.05, kmin: 0.75, kmax: 1.03, shank: 0.0, dash: 0.022, lead: 14, aim: 0.38, keeper: true },
+];
+function botInput(sim, p, dt) {
+  const L = LEVELS[sim.botLevel ?? 1] || LEVELS[1];
+  const b = sim.ball, ai = p.ai;
+  ai.t -= dt; ai.rt = (ai.rt || 0) - dt;
+  const oppX = p.team === 0 ? W + 30 : -30, ownX = p.team === 0 ? -10 : W + 10;
+  if (ai.rt <= 0 || ai.tx === undefined) {
+    // boti „vidí“ s reakční dobou podle obtížnosti
+    ai.rt = L.react * rnd(0.7, 1.3);
+    const bx = b.x + b.vx * L.lead, by = clamp(b.y + b.vy * L.lead, b.r, H - b.r);
+    const mates = sim.players.filter((q) => q.team === p.team).sort((a, c) => (a.id < c.id ? -1 : 1));
+    const dist = (q) => hyp(q.x - bx, q.y - by);
+    const chaser = mates.reduce((a, q) => (dist(q) < dist(a) ? q : a), mates[0]);
+    const nearest = sim.players.reduce((a, q) => (dist(q) < dist(a) ? q : a), sim.players[0]);
+    const ourBall = nearest.team === p.team;
+    const keeper = L.keeper && mates.length >= 3 ? mates[mates.length - 1] : null;
+    const ownGX = p.team === 0 ? 0 : W, oppGX = p.team === 0 ? W : 0;
+    // kam mířit: lepší boti míří do rohu dál od brankáře
+    const foeK = sim.players.filter((q) => q.team !== p.team).reduce((a, q) => (Math.abs(q.x - oppGX) < Math.abs((a?.x ?? 9e9) - oppGX) ? q : a), null);
+    const corner = foeK && Math.abs(foeK.x - oppGX) < 90 ? (foeK.y < H / 2 ? GY1 - 22 : GY0 + 22) : H / 2;
+    ai.aimY = L.id === 'lehka' ? H / 2 + rnd(-1, 1) * 200 : L.id === 'normal' ? H / 2 + rnd(-1, 1) * 50 : corner + rnd(-1, 1) * L.err * 60;
+    const ownHalf = p.team === 0 ? bx < W / 2 : bx > W / 2;
+    const idx = mates.filter((q) => q !== chaser && q !== keeper).indexOf(p);
+    if (p === keeper && !(chaser === p && ownHalf && dist(p) < 120)) {
+      ai.tx = p.team === 0 ? 34 : W - 34; ai.ty = clamp(H / 2 + (by - H / 2) * 0.7, GY0 + 12, GY1 - 12);
+    } else if (p === chaser || mates.length === 1 || sim.phase === 'wait') {
+      const gx = oppX - bx, gy = ai.aimY - by, gl = hyp(gx, gy) || 1;
+      const behind = (p.team === 0 && p.x > bx - 6) || (p.team === 1 && p.x < bx + 6);
+      const back = behind && L.id !== 'lehka' ? PR + b.r + 26 : PR + b.r + 2;
+      ai.tx = bx - (gx / gl) * back; ai.ty = by - (gy / gl) * back;
+      if (behind) ai.ty += (p.y < by ? -1 : 1) * 34;
+    } else if (!ourBall || L.id === 'lehka' || idx % 2 === 1) {
+      // obrana: mezi míčem a vlastní brankou
+      const k = 0.32 + 0.14 * idx;
+      ai.tx = ownGX + (bx - ownGX) * k; ai.ty = clamp(H / 2 + (by - H / 2) * 0.65 + (idx % 2 ? 50 : -50), 40, H - 40);
+    } else {
+      // podpora útoku: nabídnout se šikmo před míčem
+      ai.tx = clamp(bx + (p.team === 0 ? 110 : -110), 60, W - 60); ai.ty = clamp(by + (by < H / 2 ? 150 : -150), 50, H - 50);
+    }
+  }
+  if (sim.fx.slepice > 0 && Math.random() < 0.02) ai.panic = 0.6;
+  let mx = ai.tx - p.x, my = ai.ty - p.y; const ml = hyp(mx, my);
+  if (ml > 4) { mx /= ml; my /= ml; } else { mx = my = 0; }
+  if (ai.panic > 0) { ai.panic -= dt; mx = Math.cos(ai.t * 9); my = Math.sin(ai.t * 7); }
+  mx *= L.spd; my *= L.spd;
+  const d = hyp(b.x - p.x, b.y - p.y);
+  const toGoal = Math.atan2((ai.aimY ?? H / 2) - b.y, oppX - b.x), toBall = Math.atan2(b.y - p.y, b.x - p.x);
+  let diff = Math.abs(toGoal - toBall); if (diff > Math.PI) diff = 2 * Math.PI - diff;
+  // odkop z obrany, když míč visí u vlastní branky
+  const danger = Math.abs(b.x - (p.team === 0 ? 0 : W)) < 160 && L.id !== 'lehka';
+  const far = Math.abs(oppX - b.x) > 560 && L.id !== 'lehka';
+  if (d < PR + b.r + 8 && ((diff < L.aim && !far) || (danger && diff < 1.6)) && ai.t <= 0) {
+    ai.k++; ai.kp = Math.random() < L.shank ? 1.35 : rnd(L.kmin, L.kmax); ai.t = rnd(0.3, 0.8) * (L.react * 2 + 0.6);
+  }
+  const foe = sim.players.find((q) => q.team !== p.team && hyp(q.x - p.x, q.y - p.y) < 70 && hyp(q.x - b.x, q.y - b.y) < 50);
+  if (foe && Math.random() < L.dash) { ai.d++; mx = (foe.x - p.x) / 70; my = (foe.y - p.y) / 70; }
+  return { mx, my, ks: ai.k, kp: ai.kp || 0.5, ds: ai.d };
+}
+
+/* =====================================================================
+   VSTUP (klávesnice, dotyk, ovladač)
+===================================================================== */
+const keys = new Set();
+addEventListener('keydown', (e) => {
+  if (e.target && e.target.tagName === 'INPUT') return;
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  keys.add(e.code);
+  if (e.repeat) return;
+  // menu
+  if (!G.mode && !$('menu').hidden) { if (e.code === 'Enter' || e.code === 'NumpadEnter') { e.preventDefault(); $('mPlay').click(); } return; }
+  // konec zápasu
+  if (!$('endScreen').hidden) {
+    if ((e.code === 'Enter' || e.code === 'KeyR') && !$('endAgain').hidden) { e.preventDefault(); $('endAgain').click(); }
+    if (e.code === 'Escape') openMenu();
+    return;
+  }
+  // pauza
+  if (G.paused) {
+    if (e.code === 'Escape' || e.code === 'KeyP') setPause(false);
+    if (e.code === 'KeyR' && !$('pRestart').hidden) restartMatch();
+    if (e.code === 'KeyQ') openMenu();
+    return;
+  }
+  if (!G.mode) return;
+  if (e.code === 'Escape' || e.code === 'KeyP') { setPause(true); return; }
+  if (e.code === 'KeyH') toggleLegend();
+  if (e.code === 'KeyV') cycleCam();
+  if (/^Digit[1-4]$/.test(e.code) && G.mode !== 'local2') sendEmote(+e.code.slice(5) - 1);
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => { keys.clear(); if (G.mode === 'solo' || G.mode === 'local2') setPause(true); });
+const MAPS = {
+  solo: { up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], kick: ['Space', 'KeyJ'], dash: ['ShiftLeft', 'ShiftRight', 'KeyK'] },
+  p1: { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], kick: ['KeyF', 'Space'], dash: ['KeyG', 'ShiftLeft'] },
+  p2: { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], kick: ['Enter', 'Numpad0', 'NumpadEnter'], dash: ['ShiftRight', 'ControlRight', 'Period'] },
+};
+const touch = { mx: 0, my: 0, kick: false, dash: 0 };
+class Controller {
+  constructor(map, pad, useTouch) { this.map = map; this.pad = pad; this.useTouch = useTouch; this.ks = 0; this.kp = 0; this.ds = 0; this.held = false; this.charge = 0; this.dashPrev = false; this.tdash = touch.dash; }
+  poll(dt) {
+    const any = (arr) => arr.some((k) => keys.has(k));
+    let mx = (any(this.map.right) ? 1 : 0) - (any(this.map.left) ? 1 : 0), my = (any(this.map.down) ? 1 : 0) - (any(this.map.up) ? 1 : 0);
+    let kick = any(this.map.kick), dash = any(this.map.dash);
+    const gp = this.pad != null && navigator.getGamepads ? navigator.getGamepads()[this.pad] : null;
+    if (gp) {
+      const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+      if (Math.abs(ax) > 0.2 || Math.abs(ay) > 0.2) { mx = ax; my = ay; }
+      kick = kick || gp.buttons[0]?.pressed || gp.buttons[7]?.pressed; dash = dash || gp.buttons[2]?.pressed || gp.buttons[1]?.pressed || gp.buttons[6]?.pressed;
+    }
+    if (this.useTouch) {
+      if (touch.mx || touch.my) { mx = touch.mx; my = touch.my; }
+      kick = kick || touch.kick;
+      if (touch.dash !== this.tdash) { this.tdash = touch.dash; this.ds++; }
+    }
+    if (kick) { if (!this.held) { this.held = true; this.charge = 0; } this.charge += dt; }
+    else if (this.held) { this.held = false; this.ks++; this.kp = Math.min(1.6, this.charge / 0.85); this.charge = 0; }
+    if (dash && !this.dashPrev) this.ds++;
+    this.dashPrev = dash;
+    return { mx: Math.round(mx * 10) / 10, my: Math.round(my * 10) / 10, ks: this.ks, kp: Math.round(this.kp * 100) / 100, ds: this.ds };
+  }
+}
+// dotykový joystick
+(() => {
+  const stick = $('stick'), knob = $('stickKnob');
+  let id = null, cx = 0, cy = 0;
+  stick.addEventListener('pointerdown', (e) => { id = e.pointerId; stick.setPointerCapture(id); const r = stick.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; move(e); });
+  const move = (e) => {
+    if (e.pointerId !== id) return;
+    let dx = (e.clientX - cx) / 55, dy = (e.clientY - cy) / 55; const l = hyp(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+    touch.mx = dx; touch.my = dy; knob.style.transform = `translate(${dx * 40}px, ${dy * 40}px)`;
+  };
+  stick.addEventListener('pointermove', move);
+  const end = (e) => { if (e.pointerId !== id) return; id = null; touch.mx = touch.my = 0; knob.style.transform = ''; };
+  stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end);
+  const k = $('tKick'); k.addEventListener('pointerdown', (e) => { e.preventDefault(); touch.kick = true; Snd.init(); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) k.addEventListener(ev, () => { touch.kick = false; });
+  $('tDash').addEventListener('pointerdown', (e) => { e.preventDefault(); touch.dash++; });
+})();
+const isTouch = matchMedia('(pointer: coarse)').matches;
+if (isTouch) document.body.classList.add('is-touch');
+
+/* =====================================================================
+   STAV APLIKACE
+===================================================================== */
+const G = {
+  mode: null,          // 'solo' | 'local2' | 'host' | 'client'
+  sim: null,           // simulace (solo, local2, host)
+  ctrls: [],           // [{id, ctrl}]
+  myId: null, view: null, snaps: [], lastEv: 0, hostPeer: null, hostSeenAt: 0,
+  pred: null, emo: [-1, 0], code: '', ch: null, wantTeam: null, bots: true,
+  emoShown: new Map(), shake: 0, slowmo: 0, banner: null,
+};
+let me = { name: '', hat: 'cap', ...parseLook('1.1.0.0.10.0') };
+try { const s = JSON.parse(localStorage.getItem('bl-me') || 'null'); if (s && typeof s.name === 'string') me = { name: s.name.slice(0, 14), hat: HATS.some((h) => h.id === s.hat) ? s.hat : 'cap', ...parseLook(lookStr({ ...parseLook('1.1.0.0.10.0'), ...s })) }; } catch (e) { /* bez úložiště */ }
+const myLook = () => lookStr(me);
+const uid = 'u' + Math.random().toString(36).slice(2, 10);
+const myName = () => (me.name.trim() || 'Hráč ' + uid.slice(1, 4)).slice(0, 14);
+
+/* =====================================================================
+   ONLINE (sdílená místnost: kdo má stránku otevřenou, je v lobby)
+===================================================================== */
+let room = null;
+// Kde běží online hra: 'claude' = sdílená místnost v Claude (jen přihlášení),
+// 'p2p' = samostatná verze na vlastním webu, hráči se spojí přímo přes prohlížeč (bez účtů).
+const IN_CLAUDE = !!(window.claude && typeof window.claude.use === 'function');
+let NET = null;
+async function initRoom() {
+  if (!IN_CLAUDE) return initP2P();
+  let r = null;
+  try { r = await window.claude.use('room'); } catch (e) { r = null; }
+  room = r;
+  if (!room) {
+    $('mHostNote').textContent = 'Online hra tady jde jen přihlášeným na claude.ai. Bez přihlášení hrajte samostatnou verzi hry, nebo na jednom počítači.';
+    return;
+  }
+  NET = 'claude';
+  $('mHost').disabled = false; $('mHostNote').textContent = 'Kámoši, kteří mají tuhle stránku otevřenou, tvůj zápas uvidí a přidají se.';
+  room.onPeers(() => renderMatches(), () => {});
+  room.presence({ nm: myName(), role: 'lobby' }).catch(() => {});
+  renderMatches();
+}
+/* ---- přímé spojení prohlížečů (PeerJS / WebRTC), hostitel je rozbočovač ---- */
+const PEER_PREFIX = 'bananova-liga-v1-';
+const PEER_OPTS = { debug: 0, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
+function loadPeerJS() {
+  if (window.Peer) return Promise.resolve(true);
+  return new Promise((res) => {
+    const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
+    sc.onload = () => res(!!window.Peer); sc.onerror = () => res(false); document.head.appendChild(sc);
+  });
+}
+async function initP2P() {
+  $('mHostNote').textContent = 'Připravuji online hru…';
+  const ok = await loadPeerJS();
+  if (!ok) { $('mHostNote').textContent = 'Online knihovnu se nepodařilo načíst. Zkontroluj připojení, offline hra funguje dál.'; return; }
+  NET = 'p2p';
+  $('mHost').disabled = false; $('mHostNote').textContent = 'Dostaneš odkaz, ten pošli kámošům. Nikdo se nemusí nikam přihlašovat.';
+  $('joinRow').hidden = false;
+  const box = $('matches'); box.textContent = '';
+  const n = document.createElement('p'); n.className = 'note'; n.style.margin = '0';
+  n.textContent = 'Máš od kámoše kód nebo odkaz? Vlož kód výše, nebo prostě otevři jeho odkaz.'; box.appendChild(n);
+  const fromHash = decodeURIComponent(location.hash.slice(1)).trim();
+  if (/^[a-z0-9-]{3,24}$/i.test(fromHash)) { $('codeIn').value = fromHash; menuMsg(`Pozvánka do zápasu ${fromHash}. Nastav si panďuláka a klikni na Připojit.`, false); }
+}
+function menuMsg(text, bad = true) {
+  let m = $('menuMsg');
+  if (!m) { m = document.createElement('div'); m.id = 'menuMsg'; m.className = 'menumsg'; $('mHost').before(m); }
+  m.style.borderColor = bad ? '' : 'var(--banana)'; m.style.background = bad ? '' : 'rgba(255,210,63,.12)';
+  m.textContent = text; m.hidden = !text;
+}
+class HubHost {
+  constructor(code) { this.code = code; this.mine = {}; this.remote = new Map(); this.cache = null; this.dirty = true; }
+  open() {
+    return new Promise((res, rej) => {
+      this.peer = new window.Peer(PEER_PREFIX + this.code, PEER_OPTS);
+      const t = setTimeout(() => rej(new Error('timeout')), 15000);
+      this.peer.on('open', () => { clearTimeout(t); res(this); });
+      this.peer.on('error', (e) => { clearTimeout(t); rej(e); });
+      this.peer.on('connection', (conn) => {
+        conn.on('data', (d) => { if (d && d.t === 'p' && d.p && typeof d.p === 'object') { this.remote.set(conn.peer, { conn, presence: d.p }); this.dirty = true; } });
+        const drop = () => { this.remote.delete(conn.peer); this.dirty = true; };
+        conn.on('close', drop); conn.on('error', drop);
+      });
+      this.timer = setInterval(() => this.broadcast(), 33);
+    });
+  }
+  broadcast() {
+    if (!this.remote.size) return;
+    const ps = [['host', this.mine], ...[...this.remote].map(([id, r]) => [id, r.presence])];
+    const msg = { t: 'all', ps };
+    for (const r of this.remote.values()) if (r.conn.open) { try { r.conn.send(msg); } catch (e) { /* spojení padlo */ } }
+  }
+  async presence(patch) { this.mine = { ...this.mine }; for (const [k, v] of Object.entries(patch)) { if (v === null) delete this.mine[k]; else this.mine[k] = v; } }
+  peers() {
+    if (this.dirty) { this.dirty = false; this.cache = [...this.remote].map(([id, r]) => ({ peer: id, sameTab: false, isMe: false, presence: r.presence })); }
+    return [{ peer: 'host', sameTab: true, isMe: true, presence: this.mine }, ...this.cache];
+  }
+  async leave() { clearInterval(this.timer); try { this.peer.destroy(); } catch (e) { /* už je pryč */ } }
+}
+class HubClient {
+  constructor(code) { this.code = code; this.mine = {}; this.list = []; this.cache = []; this.closed = false; }
+  open() {
+    return new Promise((res, rej) => {
+      this.peer = new window.Peer(PEER_OPTS);
+      const t = setTimeout(() => rej(new Error('timeout')), 15000);
+      this.peer.on('error', (e) => { clearTimeout(t); rej(e); });
+      this.peer.on('open', () => {
+        this.conn = this.peer.connect(PEER_PREFIX + this.code, { serialization: 'json' });
+        this.conn.on('open', () => { clearTimeout(t); this.flush(); res(this); });
+        this.conn.on('data', (d) => {
+          if (!d || d.t !== 'all' || !Array.isArray(d.ps)) return;
+          const myId = this.peer.id; this.lastAt = performance.now();
+          this.cache = d.ps.filter((x) => Array.isArray(x) && x[1] && typeof x[1] === 'object').map(([id, pr]) => ({ peer: String(id), sameTab: id === myId, isMe: id === myId, presence: pr }));
+        });
+        this.conn.on('close', () => { this.closed = true; });
+        this.conn.on('error', () => { this.closed = true; });
+      });
+    });
+  }
+  flush() { this.pending = false; if (this.conn && this.conn.open) { try { this.conn.send({ t: 'p', p: this.mine }); } catch (e) { /* spojení padlo */ } } }
+  async presence(patch) {
+    this.mine = { ...this.mine }; for (const [k, v] of Object.entries(patch)) { if (v === null) delete this.mine[k]; else this.mine[k] = v; }
+    if (!this.pending) { this.pending = true; setTimeout(() => this.flush(), 33); }
+  }
+  peers() { return this.lastAt && performance.now() - this.lastAt > 3000 ? [] : this.cache; }
+  async leave() { try { this.conn?.close(); this.peer.destroy(); } catch (e) { /* už je pryč */ } }
+}
+let matchesKey = '';
+function renderMatches() {
+  const box = $('matches');
+  if (NET === 'p2p') return;
+  if (!room) { box.textContent = ''; return; }
+  const games = room.peers().filter((p) => !p.sameTab && p.presence && p.presence.role === 'host' && typeof p.presence.code === 'string');
+  const othersN = room.peers().filter((p) => !p.isMe).length;
+  // překreslit jen při skutečné změně, ať tlačítko „Přidat se“ neuhýbá pod myší
+  const key = JSON.stringify([othersN, games.map((g) => [g.presence.code, g.presence.gn, g.presence.gp, g.presence.ph])]);
+  if (key === matchesKey && box.childElementCount) return;
+  matchesKey = key; box.textContent = '';
+  if (!games.length) {
+    const n = document.createElement('p'); n.className = 'note'; n.style.margin = '0';
+    const others = room.peers().filter((p) => !p.isMe).length;
+    n.textContent = others ? `Online je ${others} ${others === 1 ? 'další hráč' : others < 5 ? 'další hráči' : 'dalších hráčů'}. Založ zápas a oni se přidají.` : 'Zatím tu nikdo další není. Pošli kámošům odkaz na tuhle stránku (Sdílet nahoře).';
+    box.appendChild(n); return;
+  }
+  for (const g of games) {
+    const pr = g.presence, row = document.createElement('div'); row.className = 'match';
+    const b = document.createElement('b'); b.textContent = String(pr.gn || 'Zápas').slice(0, 40);
+    const s = document.createElement('span'); s.textContent = `${pr.gp || 1} ${pr.gp === 1 ? 'hráč' : (pr.gp || 1) < 5 ? 'hráči' : 'hráčů'} · ${pr.ph === 'wait' ? 'čeká na výkop' : 'hraje se'}`;
+    const btn = document.createElement('button'); btn.className = 'chip'; btn.textContent = 'Přidat se';
+    btn.addEventListener('click', () => joinOnline(String(pr.code)));
+    row.append(b, s, btn); box.appendChild(row);
+  }
+}
+async function openChannel(code, asHost) {
+  if (NET === 'p2p') return { ch: await (asHost ? new HubHost(code) : new HubClient(code)).open(), named: false };
+  // vlastní pojmenovaná místnost pro zápas; když nejde, hraje se přímo v lobby
+  try { return { ch: await room.join('bl-' + code), named: true }; } catch (e) { return { ch: room, named: false }; }
+}
+const newCode = () => pick(['knedlik', 'rohlik', 'parek', 'kofola', 'banan', 'tlacenka', 'syrecek', 'buchta', 'langos', 'utopenec']) + '-' + ((Math.random() * 900 + 100) | 0);
+function p2pError(e, joining) {
+  const t = e && e.type;
+  if (t === 'peer-unavailable') return 'Zápas s tímhle kódem neexistuje nebo už skončil. Zkontroluj kód.';
+  if (t === 'unavailable-id') return 'Tenhle kód je zrovna zabraný, zkus to znovu.';
+  if (t === 'browser-incompatible') return 'Tenhle prohlížeč přímé spojení neumí. Zkus Chrome, Edge nebo Firefox.';
+  return joining ? 'Nepodařilo se spojit s hostitelem. Zkuste to znovu, případně jinou síť (některé firemní a školní sítě přímé spojení blokují).' : 'Nepodařilo se založit zápas. Zkontroluj připojení a zkus to znovu.';
+}
+async function hostOnline() {
+  Snd.init(); savePrefs();
+  const code = newCode();
+  let ch, named;
+  try { $('mHost').disabled = true; menuMsg(''); ({ ch, named } = await openChannel(code, true)); }
+  catch (e) { menuMsg(p2pError(e, false)); return; }
+  finally { $('mHost').disabled = false; }
+  G.mode = 'host'; G.code = code; G.ch = ch; G.named = named; G.myId = uid;
+  G.sim = new Sim(); G.sim.botLevel = G.olvl; G.sim.addPlayer(uid, myName(), 0, me.hat, false, myLook());
+  G.ctrls = [{ id: uid, ctrl: new Controller(MAPS.solo, 0, isTouch) }];
+  G.lastEv = 0; resetLocalFx(); fillBots();
+  startUI();
+  hostAdvertise(true);
+}
+async function joinOnline(code) {
+  Snd.init(); savePrefs();
+  let ch, named;
+  try { menuMsg(''); $('joinBtn').disabled = true; $('joinBtn').textContent = 'Připojuji…'; ({ ch, named } = await openChannel(code, false)); }
+  catch (e) { menuMsg(p2pError(e, true)); return; }
+  finally { $('joinBtn').disabled = false; $('joinBtn').textContent = 'Připojit'; }
+  G.mode = 'client'; G.code = code; G.ch = ch; G.named = named; G.myId = uid; G.sim = null; G.snaps = []; G.hostPeer = null; G.hostSeenAt = performance.now();
+  G.ctrls = [{ id: uid, ctrl: new Controller(MAPS.solo, 0, isTouch) }]; G.pred = null; G.lastEv = -1; G.wantTeam = null;
+  resetLocalFx(); startUI();
+  ch.presence({ role: 'player', code, uid, nm: myName(), hat: me.hat, lk: myLook(), tm: null, i: null, emo: G.emo }).catch(() => {});
+  if (named) room.presence({ nm: myName(), role: 'lobby', in: code }).catch(() => {});
+}
+let advT = 0, lastAdv = '';
+function hostAdvertise(force) {
+  const s = G.sim, adv = { role: 'host', code: G.code, gn: `Zápas ${myName()}`, gp: s.players.filter((p) => !p.bot).length, ph: s.phase === 'wait' ? 'wait' : 'play' };
+  const key = JSON.stringify(adv);
+  if (!force && key === lastAdv) return; lastAdv = key;
+  if (G.named) room.presence(adv).catch(() => {});
+}
+function leaveOnline() {
+  if (G.ch) {
+    if (G.named || NET === 'p2p') { G.ch.leave?.().catch(() => {}); }
+    else G.ch.presence({ role: 'lobby', code: null, s: null, i: null, uid: null }).catch(() => {});
+    if (NET === 'claude') room?.presence({ nm: myName(), role: 'lobby', code: null, gn: null, gp: null, ph: null, in: null }).catch(() => {});
+  }
+  G.ch = null;
+}
+function fillBots() {
+  const s = G.sim; if (!s) return;
+  for (const p of [...s.players]) if (p.bot) s.removePlayer(p.id);
+  if (!G.bots) return;
+  const humans = [s.teamCount(0), s.teamCount(1)];
+  const target = Math.max(G.osize || 2, humans[0], humans[1]);
+  let n = 0;
+  for (const t of [0, 1]) while (s.teamCount(t) < target) { const id = 'bot' + (n++); s.addPlayer(id, BOT_NAMES[n % BOT_NAMES.length], t, pick(HATS).id, true); }
+}
+function hostReadPeers() {
+  const s = G.sim, inputs = new Map();
+  const peers = G.ch.peers().filter((p) => !p.sameTab && p.presence && p.presence.role === 'player' && p.presence.code === G.code && typeof p.presence.uid === 'string');
+  const seen = new Set();
+  let changed = false;
+  for (const p of peers) {
+    const pr = p.presence, id = pr.uid.slice(0, 16); seen.add(id);
+    let pl = s.find(id);
+    if (!pl) {
+      const hum = (t) => s.players.filter((q) => !q.bot && q.team === t).length, team = hum(0) <= hum(1) ? 0 : 1;
+      pl = s.addPlayer(id, String(pr.nm || 'Kámoš').slice(0, 14), team, HATS.some((h) => h.id === pr.hat) ? pr.hat : 'none', false, lookStr(parseLook(pr.lk)));
+      pl.x = team ? W - 120 : 120; s.event('join', id); changed = true;
+    }
+    if ((pr.tm === 0 || pr.tm === 1) && pr.tm !== pl.team && s.phase === 'wait') { pl.team = pr.tm; changed = true; }
+    const i = pr.i;
+    if (i && typeof i === 'object') inputs.set(id, { mx: clamp(+i.mx || 0, -1, 1), my: clamp(+i.my || 0, -1, 1), ks: i.ks | 0, kp: clamp(+i.kp || 0, 0, 1.6), ds: i.ds | 0 });
+  }
+  for (const p of [...s.players]) if (!p.bot && p.id !== uid && !seen.has(p.id)) { p.goneT = (p.goneT || 0) + 1; if (p.goneT > 90) { s.removePlayer(p.id); changed = true; } } else p.goneT = 0;
+  if (changed && s.phase === 'wait') fillBots();
+  return inputs;
+}
+
+/* klient: přijatý stav od hostitele */
+function clientRead() {
+  const host = G.ch.peers().find((p) => !p.sameTab && p.presence && p.presence.role === 'host' && p.presence.code === G.code && p.presence.s);
+  const now = performance.now();
+  if (host) {
+    G.hostSeenAt = now; G.hostPeer = host.peer;
+    if (host.presence !== G.lastHostPresence) {
+      G.lastHostPresence = host.presence;
+      const s = host.presence.s;
+      if (s && Array.isArray(s.p)) { G.snaps.push({ t: now, s }); if (G.snaps.length > 30) G.snaps.shift(); }
+    }
+  } else if (NET === 'p2p') {
+    if (now - G.hostSeenAt > 5000 || (G.ch.closed && now - G.hostSeenAt > 1200)) { openMenu(); menuMsg('Spojení s hostitelem se ztratilo, zápas skončil.'); }
+  } else if (G.snaps.length && now - G.hostSeenAt > 3000) {
+    // hostitel odešel: převezme hráč s nejmenším id
+    const cands = G.ch.peers().filter((p) => p.presence && p.presence.role === 'player' && p.presence.code === G.code).map((p) => String(p.presence.uid));
+    cands.push(uid);
+    if (cands.sort()[0] === uid) promoteToHost();
+    else G.hostSeenAt = now;
+  }
+}
+function promoteToHost() {
+  const last = G.snaps[G.snaps.length - 1].s;
+  G.sim = Sim.unpack(last); G.mode = 'host';
+  if (!G.sim.find(uid)) G.sim.addPlayer(uid, myName(), 0, me.hat, false, myLook());
+  G.sim.event('join', uid); addTicker('Hostitel utekl z hřiště. Zápas teď řídíš ty.');
+  hostAdvertise(true);
+}
+
+/* =====================================================================
+   EMOTIKONY
+===================================================================== */
+function sendEmote(i) {
+  if (!G.mode) return;
+  G.emo = [i, (G.emo[1] || 0) + 1];
+  if (G.mode === 'solo' || G.mode === 'local2') { G.emoShown.set(G.myId, { e: i, t: performance.now() }); return; }
+  G.ch?.presence({ emo: G.emo }).catch(() => {});
+  G.emoShown.set(uid, { e: i, t: performance.now() });
+}
+function readEmotes() {
+  if (!G.ch) return;
+  for (const p of G.ch.peers()) {
+    const pr = p.presence; if (!pr || p.sameTab || !Array.isArray(pr.emo) || typeof pr.uid !== 'string') continue;
+    const k = pr.uid, prev = G.emoSeq?.get(k);
+    G.emoSeq = G.emoSeq || new Map();
+    if (prev !== undefined && prev !== pr.emo[1] && pr.emo[0] >= 0 && pr.emo[0] < 4) G.emoShown.set(k, { e: pr.emo[0] | 0, t: performance.now() });
+    G.emoSeq.set(k, pr.emo[1]);
+  }
+}
+document.querySelectorAll('[data-emo]').forEach((b) => b.addEventListener('click', () => sendEmote(+b.dataset.emo)));
+
+/* =====================================================================
+   UDÁLOSTI → komentář, zvuk, efekty
+===================================================================== */
+const voice = { tts: null, on: false };
+function nameOf(view, id) { const r = view.ro.find((x) => x[0] === id); return r ? r[1] : 'Někdo'; }
+function handleEvents(view) {
+  for (const [seq, t, a, b] of view.ev) {
+    if (seq <= G.lastEv) continue;
+    G.lastEv = seq;
+    const na = nameOf(view, a), nb = nameOf(view, b);
+    if (t === 'kick') { Snd.kick((b || 5) / 13); spawnPuff(view, a); }
+    else if (t === 'goal' || t === 'owngoal') {
+      const line = fmtLine(t, na); addTicker(line, true); Snd.whistle(1); t === 'goal' ? Snd.cheer() : Snd.boo();
+      const team = TEAM[+b]; showBanner(t === 'goal' ? 'GÓÓÓL!' : 'VLASTŇÁK!', t === 'goal' ? `${na} · ${team.icon} ${team.name}` : `${na} se trefil do vlastní`);
+      G.shake = 14; confetti(+b); speak(line);
+    }
+    else if (t === 'practice') { addTicker(fmtLine('practice', na)); Snd.boing(); }
+    else if (t === 'shove') { addTicker(fmtLine('shove', na, nb)); Snd.shove(); G.shake = Math.max(G.shake, 6); }
+    else if (t === 'slip') { addTicker(fmtLine('slip', na)); Snd.slip(); }
+    else if (t === 'shank') { if (Math.random() < 0.6) addTicker(fmtLine('shank', na)); }
+    else if (t === 'post') { addTicker(fmtLine('post')); Snd.post(); G.shake = Math.max(G.shake, 4); }
+    else if (t === 'pu') { addTicker(fmtLine('pu', na, `${PU[b]?.e || ''} ${PU[b]?.n || ''}`)); Snd.pick(); }
+    else if (t === 'krava') { addTicker(fmtLine('krava')); Snd.moo(); }
+    else if (t === 'slepice') { addTicker(fmtLine('slepice')); Snd.cluck(); }
+    else if (t === 'cluck') { if (Math.random() < 0.5) Snd.cluck(); }
+    else if (t === 'led' || t === 'zmatek') { addTicker(fmtLine(t)); Snd.boing(); }
+    else if (t === 'start') { const l = fmtLine('kick'); addTicker(l, true); speak(l); }
+    else if (t === 'whistle') Snd.whistle(1);
+    else if (t === 'last' || t === 'golden') { const l = fmtLine(t); addTicker(l, true); showBanner(t === 'golden' ? 'ZLATÝ GÓL' : 'POSLEDNÍ MINUTA', ''); speak(l); }
+    else if (t === 'end') { const l = fmtLine('end'); addTicker(l, true); Snd.whistle(3); speak(l); }
+    else if (t === 'join') { if (a !== G.myId) addTicker(fmtLine('join', na)); }
+    else if (t === 'dash') { Snd.tone && Snd.tone('triangle', 300, 120, 0.12, 0.08); }
+  }
+}
+function speak(text) {
+  if (!voice.on || !voice.tts || !Snd.on) return;
+  voice.tts.speak(text, { language: 'cs', rate: 1.15 }).catch(() => {});
+}
+function addTicker(text, big) {
+  const t = $('ticker'), d = document.createElement('div'); d.textContent = text; if (big) d.style.borderLeftColor = 'var(--red)';
+  t.appendChild(d);
+  while (t.children.length > 3) t.removeChild(t.firstChild);
+  [...t.children].forEach((c, i) => c.classList.toggle('old', i < t.children.length - 1));
+  clearTimeout(d._t); d._t = setTimeout(() => d.remove(), 7000);
+}
+function showBanner(text, sub) {
+  const b = $('banner'); b.textContent = text;
+  if (sub) { const s = document.createElement('small'); s.textContent = sub; b.appendChild(s); }
+  b.hidden = false; clearTimeout(G.bannerT); G.bannerT = setTimeout(() => { b.hidden = true; }, 2300);
+}
+
+/* =====================================================================
+   VYKRESLOVÁNÍ VE 3D (Three.js). Hra sama běží ve 2D, tady se jen kreslí.
+   Souřadnice: x hřiště → x, y hřiště → z, výška → y. 1 jednotka = 1 bod hřiště.
+===================================================================== */
+const cv = $('game');
+const X = (x) => x - W / 2, Z = (y) => y - H / 2;
+const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#0b1320');
+scene.fog = new THREE.Fog('#0b1320', 1600, 3600);
+const camera = new THREE.PerspectiveCamera(38, 16 / 9, 2, 8000);
+const std3 = (color, rough = 0.7, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, ...extra });
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+/* ---------- textury z plátna ---------- */
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+const emojiCache = new Map();
+function emojiTex(e) {
+  if (!emojiCache.has(e)) emojiCache.set(e, canvasTex(128, 128, (x) => { x.font = `100px ${EMOJI_FONT}`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(e, 64, 70); }));
+  return emojiCache.get(e);
+}
+function emojiSprite(e, size) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTex(e), transparent: true, depthWrite: false }));
+  s.scale.set(size, size, 1); return s;
+}
+function labelTex(text, color = '#ffffff', bubble = false) {
+  const font = bubble ? '800 34px Nunito, sans-serif' : '800 30px Nunito, sans-serif';
+  const mc = document.createElement('canvas').getContext('2d'); mc.font = font;
+  const w = Math.ceil(mc.measureText(text).width) + (bubble ? 44 : 20), h = bubble ? 70 : 44;
+  const tex = canvasTex(w, h, (x) => {
+    x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle';
+    if (bubble) {
+      x.fillStyle = '#ffffff'; x.beginPath(); x.roundRect(2, 2, w - 4, h - 16, 18); x.fill();
+      x.beginPath(); x.moveTo(w / 2 - 10, h - 15); x.lineTo(w / 2, h - 2); x.lineTo(w / 2 + 10, h - 15); x.fill();
+      x.fillStyle = '#1b1b1f'; x.fillText(text, w / 2, (h - 14) / 2 + 2);
+    } else {
+      x.lineWidth = 7; x.strokeStyle = 'rgba(0,0,0,0.65)'; x.strokeText(text, w / 2, h / 2 + 2);
+      x.fillStyle = color; x.fillText(text, w / 2, h / 2 + 2);
+    }
+  });
+  return { tex, w, h };
+}
+function labelSprite(text, color, bubble, height) {
+  const { tex, w, h } = labelTex(text, color, bubble);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false }));
+  s.scale.set(height * w / h, height, 1); s.renderOrder = 10; return s;
+}
+
+/* ---------- světla ---------- */
+scene.add(new THREE.HemisphereLight('#d6e6ff', '#24361f', 1.0));
+const key = new THREE.DirectionalLight('#fff4e0', 2.4);
+key.position.set(-420, 900, 520); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -700, right: 700, top: 480, bottom: -480, near: 100, far: 2400 });
+key.shadow.bias = -0.0006; key.shadow.normalBias = 0.6;
+scene.add(key, key.target);
+const rim = new THREE.DirectionalLight('#9fc2ff', 0.7); rim.position.set(500, 500, -600); scene.add(rim);
+
+/* ---------- hřiště ---------- */
+const PITCH_PAD = 50;
+const pitchTex = canvasTex(2200, 1400, (x, w, h) => {
+  const sx = w / (W + PITCH_PAD * 2), sy = h / (H + PITCH_PAD * 2);
+  x.fillStyle = '#358a33'; x.fillRect(0, 0, w, h);
+  x.save(); x.scale(sx, sy); x.translate(PITCH_PAD, PITCH_PAD);
+  const stripe = W / 12;
+  for (let i = 0; i < 12; i++) { x.fillStyle = i % 2 ? '#3f9a3c' : '#49a845'; x.fillRect(i * stripe, 0, stripe + 1, H); }
+  for (let i = 0; i < 9000; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,40,0'},0.035)`; x.fillRect(Math.random() * W, Math.random() * H, 2, 5); }
+  x.strokeStyle = 'rgba(255,255,255,0.92)'; x.lineWidth = 3.2;
+  x.strokeRect(0, 0, W, H);
+  x.beginPath(); x.moveTo(W / 2, 0); x.lineTo(W / 2, H); x.stroke();
+  x.beginPath(); x.arc(W / 2, H / 2, 70, 0, 7); x.stroke();
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(W / 2, H / 2, 4, 0, 7); x.fill();
+  x.strokeRect(0, H / 2 - 150, 130, 300); x.strokeRect(W - 130, H / 2 - 150, 130, 300);
+  x.strokeRect(0, H / 2 - 80, 45, 160); x.strokeRect(W - 45, H / 2 - 80, 45, 160);
+  x.beginPath(); x.arc(130, H / 2, 50, -Math.PI / 2, Math.PI / 2); x.stroke();
+  x.beginPath(); x.arc(W - 130, H / 2, 50, Math.PI / 2, Math.PI * 1.5); x.stroke();
+  for (const [cx, cy, a0] of [[0, 0, 0], [W, 0, Math.PI / 2], [W, H, Math.PI], [0, H, Math.PI * 1.5]]) { x.beginPath(); x.arc(cx, cy, 12, a0, a0 + Math.PI / 2); x.stroke(); }
+  x.restore();
+});
+const pitchMat = std3('#ffffff', 0.95, { map: pitchTex });
+const pitch = new THREE.Mesh(new THREE.PlaneGeometry(W + PITCH_PAD * 2, H + PITCH_PAD * 2), pitchMat);
+pitch.rotation.x = -Math.PI / 2; pitch.receiveShadow = true; scene.add(pitch);
+const iceMat = new THREE.MeshStandardMaterial({ color: '#cfefff', roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0 });
+const ice = new THREE.Mesh(new THREE.PlaneGeometry(W, H), iceMat); ice.rotation.x = -Math.PI / 2; ice.position.y = 0.6; ice.receiveShadow = true; scene.add(ice);
+const track = new THREE.Mesh(new THREE.PlaneGeometry(W + 420, H + 380), std3('#26384a', 0.95)); track.rotation.x = -Math.PI / 2; track.position.y = -0.5; track.receiveShadow = true; scene.add(track);
+
+// reklamní mantinely s vtipnými reklamami
+const ADS = ['PÁREK V ROHLÍKU 30 Kč', 'BANÁNY Z PLZNĚ', 'KNEDLÍKY OD BABIČKY', 'KOFOLA PRO VÍTĚZE', 'LEPIDLO NA KOPAČKY', 'POJIŠTĚNÍ PROTI BANÁNŮM'];
+const adTex = (i) => canvasTex(1024, 96, (x, w, h) => {
+  const bg = ['#ffd23f', '#ec4a3c', '#3d86ec', '#2fb36b', '#7e57c2', '#ff8a3d'][i % 6];
+  x.fillStyle = bg; x.fillRect(0, 0, w, h); x.fillStyle = i % 6 === 0 ? '#3a2a00' : '#ffffff';
+  x.font = '64px "Lilita One", "Arial Black", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(ADS[i % ADS.length], w / 2, h / 2 + 4);
+});
+{
+  let i = 0;
+  const board = (len, xx, zz, rot) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(len, 18, 3), [std3('#111'), std3('#111'), std3('#111'), std3('#111'), new THREE.MeshStandardMaterial({ map: adTex(i), roughness: 0.6, emissive: '#ffffff', emissiveMap: adTex(i), emissiveIntensity: 0.25 }), std3('#111')]);
+    i++; m.position.set(xx, 9, zz); m.rotation.y = rot; m.castShadow = true; scene.add(m);
+  };
+  for (const zz of [-H / 2 - 70, H / 2 + 70]) for (const xx of [-375, -125, 125, 375]) board(240, xx, zz, zz < 0 ? 0 : Math.PI);
+}
+
+/* ---------- branky se sítí ---------- */
+const netTex = canvasTex(256, 256, (x) => { x.strokeStyle = 'rgba(255,255,255,0.85)'; x.lineWidth = 3; for (let i = 0; i <= 256; i += 32) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 256); x.stroke(); x.beginPath(); x.moveTo(0, i); x.lineTo(256, i); x.stroke(); } });
+netTex.wrapS = netTex.wrapT = THREE.RepeatWrapping;
+const GH = 52; // výška branky
+function buildGoal(side) {
+  const g = new THREE.Group(); const dir = side === 0 ? -1 : 1; const gx = side === 0 ? -W / 2 : W / 2;
+  const post = std3('#ffffff', 0.35), teamCol = std3(TEAM[side].col, 0.5);
+  const cyl = (r, h, mat) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 14), mat); m.castShadow = true; return m; };
+  for (const z of [Z(GY0), Z(GY1)]) { const p = cyl(3.2, GH, post); p.position.set(gx, GH / 2, z); g.add(p); }
+  const bar = cyl(3.2, GY1 - GY0, post); bar.rotation.x = Math.PI / 2; bar.position.set(gx, GH, 0); g.add(bar);
+  for (const z of [Z(GY0), Z(GY1)]) { const b = cyl(1.8, GD, teamCol); b.rotation.z = Math.PI / 2; b.position.set(gx + dir * GD / 2, GH, z); g.add(b); const d = cyl(1.8, GH, teamCol); d.position.set(gx + dir * GD, GH / 2, z); g.add(d); }
+  const netMat = (rx, ry) => { const t = netTex.clone(); t.needsUpdate = true; t.repeat.set(rx, ry); return new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }); };
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(GY1 - GY0, GH), netMat(5, 2)); back.rotation.y = Math.PI / 2; back.position.set(gx + dir * GD, GH / 2, 0); g.add(back);
+  const top = new THREE.Mesh(new THREE.PlaneGeometry(GD, GY1 - GY0), netMat(1.5, 5)); top.rotation.x = Math.PI / 2; top.position.set(gx + dir * GD / 2, GH, 0); g.add(top);
+  for (const z of [Z(GY0), Z(GY1)]) { const s = new THREE.Mesh(new THREE.PlaneGeometry(GD, GH), netMat(1.5, 2)); s.position.set(gx + dir * GD / 2, GH / 2, z); g.add(s); }
+  scene.add(g); return { g, back };
+}
+const goals3 = [buildGoal(0), buildGoal(1)];
+
+/* ---------- tribuny, diváci, stožáry světel ---------- */
+const standMat = std3('#2b3a4f', 0.9), standMat2 = std3('#22303f', 0.9);
+const crowdSpots = [];
+function stand(cx, cz, len, rot) {
+  const g = new THREE.Group(); g.position.set(cx, 0, cz); g.rotation.y = rot; scene.add(g);
+  for (let r = 0; r < 4; r++) {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(len, 18 + r * 18, 30), r % 2 ? standMat : standMat2);
+    step.position.set(0, (18 + r * 18) / 2, -r * 30); step.receiveShadow = true; g.add(step);
+    for (let i = 0; i < len / 16; i++) crowdSpots.push({ g, x: -len / 2 + 8 + i * 16 + rnd(-3, 3), y: 18 + r * 18, z: -r * 30 + rnd(-4, 4) });
+  }
+  if (cz > 0) return; // tribuna u kamery bez střechy, ať nezakrývá hřiště
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(len + 20, 6, 150), std3('#1a2532', 0.8)); roof.position.set(0, 150, -50); g.add(roof);
+  for (const xx of [-len / 2, len / 2]) { const c = new THREE.Mesh(new THREE.BoxGeometry(6, 150, 6), std3('#1a2532')); c.position.set(xx, 75, -110); g.add(c); }
+}
+stand(0, -H / 2 - 120, W + 100, 0);
+stand(0, H / 2 + 120, W + 100, Math.PI);
+stand(-W / 2 - 150, 0, H - 40, Math.PI / 2);
+stand(W / 2 + 150, 0, H - 40, -Math.PI / 2);
+const CROWD_COLS = ['#ec4a3c', '#3d86ec', '#ffd23f', '#f6f2e6', '#7e57c2', '#2fb36b', '#ff8a3d', '#ec4a3c', '#3d86ec'];
+const fanGeo = new THREE.CapsuleGeometry(4.6, 7, 3, 8); fanGeo.translate(0, 8, 0);
+const fans = new THREE.InstancedMesh(fanGeo, std3('#ffffff', 0.8), crowdSpots.length);
+const fanHead = new THREE.InstancedMesh(new THREE.SphereGeometry(4.2, 8, 6).translate(0, 19.5, 0), std3('#f0c49a', 0.8), crowdSpots.length);
+const _m4 = new THREE.Matrix4(), _v3 = new THREE.Vector3(), _q4 = new THREE.Quaternion(), _s3 = new THREE.Vector3(1, 1, 1);
+crowdSpots.forEach((c, i) => {
+  c.g.updateMatrixWorld(true); _v3.set(c.x, c.y, c.z).applyMatrix4(c.g.matrixWorld); c.wx = _v3.x; c.wy = _v3.y; c.wz = _v3.z; c.ph = rnd(0, 6.28);
+  c.team = c.wx < 0 ? 0 : 1;
+  fans.setColorAt(i, new THREE.Color(Math.random() < 0.55 ? TEAM[c.team].col : pick(CROWD_COLS)));
+});
+fans.castShadow = false; scene.add(fans, fanHead);
+for (const [xx, zz] of [[-W / 2 - 120, -H / 2 - 110], [W / 2 + 120, -H / 2 - 110], [-W / 2 - 120, H / 2 + 110], [W / 2 + 120, H / 2 + 110]]) {
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(4, 6, 360, 8), std3('#3a4656', 0.6)); mast.position.set(xx, 180, zz); scene.add(mast);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(70, 40, 10), new THREE.MeshStandardMaterial({ color: '#fffbe8', emissive: '#fff6d8', emissiveIntensity: 1.6 }));
+  head.position.set(xx, 370, zz); head.lookAt(0, 0, 0); scene.add(head);
+  const glow = emojiSprite('⚪', 1); glow.material.map = null; glow.material.color.set('#fff6d8'); glow.material.opacity = 0.18; glow.material.blending = THREE.AdditiveBlending; glow.scale.set(220, 220, 1); glow.position.copy(head.position); scene.add(glow);
+}
+
+/* ---------- postavičky ---------- */
+const WHITE = std3('#ffffff', 0.3), BLACK = std3('#1b1b1f', 0.4), BROWN = std3('#5a3218', 0.8), SHOE = std3('#202226', 0.6);
+const hatMats = { yel: std3('#ffd23f', 0.5), gold: std3('#ffcc33', 0.25, { metalness: 0.6 }), grey: std3('#9aa3ad', 0.4, { metalness: 0.5 }), horn: std3('#f2ead7', 0.5), white: std3('#ffffff', 0.7), pink: std3('#ff5fa2', 0.6), black: std3('#1b1b1f', 0.5), red: std3('#d3352b', 0.6), beret: std3('#26262c', 0.9) };
+const matCache = new Map();
+const cmat = (col, rough = 0.6, extra) => { const k = col + rough + (extra ? JSON.stringify(extra) : ''); if (!matCache.has(k)) matCache.set(k, std3(col, rough, extra || {})); return matCache.get(k); };
+function buildHat(hat, hairCol) {
+  const g = new THREE.Group(); const add = (geo, mat, x, y, z, rx = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); m.castShadow = true; g.add(m); return m; };
+  const hair = cmat(hairCol, 0.85);
+  if (hat === 'cap') { add(new THREE.SphereGeometry(16.5, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), hatMats.yel, 0, 4, 0); add(new THREE.CylinderGeometry(10, 10, 1.6, 16, 1, false, -Math.PI / 2, Math.PI), hatMats.yel, 8, 5, 0); }
+  else if (hat === 'crown') { add(new THREE.CylinderGeometry(11, 11, 8, 16, 1, true), hatMats.gold, 0, 16, 0); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; add(new THREE.ConeGeometry(3, 8, 6), hatMats.gold, Math.cos(a) * 10, 24, Math.sin(a) * 10); } }
+  else if (hat === 'viking') { add(new THREE.SphereGeometry(16.8, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), hatMats.grey, 0, 3, 0); for (const s of [-1, 1]) add(new THREE.ConeGeometry(3.5, 20, 8), hatMats.horn, 0, 16, s * 17, s * 0.9, 0); }
+  else if (hat === 'chef') { add(new THREE.CylinderGeometry(11, 11, 12, 16), hatMats.white, 0, 18, 0); for (const [x, z] of [[-5, -5], [5, -5], [0, 6], [0, 0]]) add(new THREE.SphereGeometry(8, 10, 8), hatMats.white, x, 27, z); }
+  else if (hat === 'party') { add(new THREE.ConeGeometry(8, 26, 14), hatMats.pink, 0, 26, 0); add(new THREE.SphereGeometry(3.5, 8, 6), hatMats.yel, 0, 40, 0); }
+  else if (hat === 'top') { add(new THREE.CylinderGeometry(17, 17, 2, 18), hatMats.black, 0, 12, 0); add(new THREE.CylinderGeometry(10.5, 10.5, 22, 18), hatMats.black, 0, 24, 0); add(new THREE.CylinderGeometry(10.8, 10.8, 3.5, 18), hatMats.red, 0, 15, 0); }
+  else if (hat === 'beret') { const b = add(new THREE.SphereGeometry(15, 16, 8), hatMats.beret, -2, 13, 0, 0, 0.25); b.scale.set(1.1, 0.35, 1.1); add(new THREE.CylinderGeometry(1, 1, 4, 6), hatMats.beret, -2, 19, 0); }
+  else if (hat === 'afro') { for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, r = 15; add(new THREE.SphereGeometry(9, 10, 8), hair, Math.cos(a) * r * 0.75 - 4, 10 + Math.sin(i * 1.7) * 4, Math.sin(a) * r); } add(new THREE.SphereGeometry(16, 14, 10), hair, -4, 16, 0); }
+  else if (hat === 'cir') { for (let i = 0; i < 6; i++) add(new THREE.ConeGeometry(3.2, 14 - Math.abs(i - 2.5) * 2, 6), hair, 12 - i * 5.5, 20 - Math.abs(i - 2.5) * 1.2, 0, 0, (i - 2.5) * 0.12); }
+  else if (hat === 'culiky') { add(new THREE.SphereGeometry(17.4, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), hair, -1, 1, 0); for (const sd of [-1, 1]) { add(new THREE.SphereGeometry(6, 10, 8), hair, -3, 8, sd * 19); add(new THREE.SphereGeometry(2.6, 8, 6), hatMats.pink, -3, 13, sd * 16); } }
+  else if (hat === 'plesh') { for (const sd of [-1, 1]) { const m = add(new THREE.SphereGeometry(8, 10, 8), hair, -6, -1, sd * 13); m.scale.set(1, 0.7, 0.5); } const back = add(new THREE.SphereGeometry(10, 10, 8), hair, -12, -2, 0); back.scale.set(0.5, 0.7, 1.2); }
+  return g;
+}
+const CHARGE_GEOS = Array.from({ length: 21 }, (_, i) => new THREE.RingGeometry(26, 31, 40, 1, Math.PI / 2, -(i / 20) * Math.PI * 2 - 0.0001));
+const teamMats = TEAM.map((t) => ({ shirt: std3(t.col, 0.55), shorts: std3(t.dark, 0.6) }));
+const meRingMat = new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.9 });
+const chargeMat = new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, depthWrite: false });
+const numTexCache = new Map();
+function numberTex(n) {
+  if (!numTexCache.has(n)) numTexCache.set(n, canvasTex(128, 128, (x) => { x.font = '96px "Lilita One", "Arial Black", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 10; x.strokeStyle = 'rgba(0,0,0,0.35)'; x.strokeText(String(n), 64, 70); x.fillStyle = '#ffffff'; x.fillText(String(n), 64, 70); }));
+  return numTexCache.get(n);
+}
+const P3 = new Map();
+// postavička podle soupisky [id, jméno, tým, pokrývka hlavy, vzhled]
+function buildPlayer(id, ro) {
+  const L = parseLook(ro[4]);
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const tm = teamMats[ro[2]] || teamMats[0], skin = cmat(SKINS[L.skin], 0.6), shoe = cmat(SHOES[L.shoes], 0.5);
+  const add = (geo, mat, x, y, z, parent = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
+  const legs = [];
+  for (const sd of [-1, 1]) {
+    const leg = new THREE.Group(); leg.position.set(0, 16, sd * 6); body.add(leg);
+    add(new THREE.CylinderGeometry(3.2, 3, 13, 8), skin, 0, -6.5, 0, leg); add(new THREE.BoxGeometry(10, 4, 6), shoe, 2.5, -13, 0, leg);
+    legs.push(leg);
+  }
+  add(new THREE.CylinderGeometry(12, 12.5, 8, 14), tm.shorts, 0, 19, 0);
+  const torso = add(new THREE.CapsuleGeometry(12, 8, 4, 14), tm.shirt, 0, 31, 0);
+  const num = new THREE.Mesh(new THREE.PlaneGeometry(15, 15), new THREE.MeshBasicMaterial({ map: numberTex(L.num), transparent: true, depthWrite: false }));
+  num.position.set(-12.7, 32, 0); num.rotation.y = -Math.PI / 2; body.add(num);
+  const arms = [];
+  for (const sd of [-1, 1]) { const arm = new THREE.Group(); arm.position.set(0, 37, sd * 13); body.add(arm); add(new THREE.CapsuleGeometry(3, 10, 3, 8), tm.shirt, 0, -7, 0, arm); add(new THREE.SphereGeometry(3.4, 8, 6), skin, 0, -14, 0, arm); arms.push(arm); }
+  const head = new THREE.Group(); head.position.set(0, 58, 0); body.add(head);
+  add(new THREE.SphereGeometry(17, 20, 16), skin, 0, 0, 0, head);
+  const eyeId = EYES[L.eyes].id, eyeS = eyeId === 'kuk' ? 1.35 : 1;
+  const eyes = [];
+  for (const sd of [-1, 1]) {
+    const w = add(new THREE.SphereGeometry(5 * eyeS, 12, 10), WHITE, 12.5, 3, sd * 6.5, head);
+    const pz = eyeId === 'sil' ? sd * 4.2 : sd * 6.5, py = eyeId === 'sil' ? (sd > 0 ? 4.5 : 1.8) : 3;
+    eyes.push(add(new THREE.SphereGeometry(2.6 * (eyeId === 'kuk' ? 0.8 : 1), 10, 8), BLACK, 12.5 + 4.7 * eyeS, py, pz, head));
+    if (eyeId === 'spi') { const lid = add(new THREE.SphereGeometry(5.4, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), skin, 12.5, 3, sd * 6.5, head); lid.rotation.z = -0.35; }
+    void w;
+  }
+  add(new THREE.SphereGeometry(3.4, 10, 8), cmat('#e8a77c', 0.6), 17, -2, 0, head);
+  const mouth = add(new THREE.TorusGeometry(4.2, 1.1, 6, 12, Math.PI), cmat('#7a3e1f', 0.6), 15.5, -7, 0, head); mouth.rotation.set(0, Math.PI / 2, Math.PI);
+  const hairM = cmat(HAIRS[L.hair], 0.85), face = FACES[L.face].id;
+  if (face === 'knir') { const mu = add(new THREE.CapsuleGeometry(1.9, 10, 3, 8), hairM, 16.6, -4.2, 0, head); mu.rotation.x = Math.PI / 2; }
+  if (face === 'vous') { const bd = add(new THREE.SphereGeometry(13, 14, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), hairM, 8, -5, 0, head); bd.scale.set(0.8, 0.85, 0.9); const mu = add(new THREE.CapsuleGeometry(1.9, 10, 3, 8), hairM, 16.6, -4.2, 0, head); mu.rotation.x = Math.PI / 2; }
+  if (face === 'bryle' || face === 'slun' || face === 'monokl') {
+    const frame = cmat(face === 'slun' ? '#111' : '#2a2a30', 0.3), lens = face === 'slun' ? cmat('#0d0d10', 0.1) : null;
+    const sides = face === 'monokl' ? [1] : [-1, 1];
+    for (const sd of sides) {
+      const r = add(new THREE.TorusGeometry(5.6, 0.9, 6, 18), face === 'monokl' ? hatMats.gold : frame, 17.8 * (eyeS > 1 ? 1.02 : 1), 3, sd * 6.5, head); r.rotation.y = Math.PI / 2;
+      if (lens) { const l = add(new THREE.CircleGeometry(5.4, 18), lens, 18, 3, sd * 6.5, head); l.rotation.y = Math.PI / 2; }
+    }
+    if (face !== 'monokl') { const br = add(new THREE.CylinderGeometry(0.7, 0.7, 3, 6), frame, 18.6, 3.5, 0, head); br.rotation.x = Math.PI / 2; }
+    else { const ch = add(new THREE.CylinderGeometry(0.4, 0.4, 14, 4), hatMats.gold, 16, -4, 10, head); ch.rotation.x = 0.3; }
+  }
+  head.add(buildHat(ro[3], HAIRS[L.hair]));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(23, 27, 40), meRingMat); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.8; ring.visible = false; root.add(ring);
+  const charge = new THREE.Mesh(CHARGE_GEOS[0], chargeMat.clone()); charge.rotation.x = -Math.PI / 2; charge.position.y = 1; charge.visible = false; root.add(charge);
+  const stars = [0, 1, 2].map(() => { const st = emojiSprite('⭐', 16); st.visible = false; root.add(st); return st; });
+  const swirl = emojiSprite('🌀', 22); swirl.position.y = 108; swirl.visible = false; root.add(swirl);
+  return { root, body, legs, arms, head, eyes, mouth, torso, ring, charge, stars, swirl, label: null, labelKey: '', bubble: null, bubbleKey: '', team: ro[2], hat: ro[3], lk: ro[4], walk: 0, px: null, pz: null };
+}
+function makePlayer3D(id, ro) { const o = buildPlayer(id, ro); scene.add(o.root); return o; }
+function setLabel(o, text, color) {
+  const k = text + color; if (o.labelKey === k) return;
+  if (o.label) { o.root.remove(o.label); o.label.material.map.dispose(); o.label.material.dispose(); }
+  o.label = labelSprite(text, color, false, 13); o.label.position.y = 92; o.root.add(o.label); o.labelKey = k;
+}
+function setBubble(o, emo) {
+  const k = emo ? String(emo.e) + emo.t : '';
+  if (o.bubbleKey === k) return; o.bubbleKey = k;
+  if (o.bubble) { o.root.remove(o.bubble); o.bubble.material.map.dispose(); o.bubble.material.dispose(); o.bubble = null; }
+  if (emo) { o.bubble = labelSprite(EMOTES[emo.e], '#000', true, 24); o.bubble.position.y = 122; o.root.add(o.bubble); }
+}
+
+/* ---------- míč, slepice, kráva, předměty ---------- */
+const ballTex = canvasTex(512, 256, (x, w, h) => {
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, h); x.fillStyle = '#1b1b1f';
+  const pent = (cx, cy, r) => { x.beginPath(); for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 - Math.PI / 2; x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } x.fill(); };
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 6; i++) pent((i + (row % 2) * 0.5) * (w / 6) + 20, 40 + row * 88, 26);
+});
+const ball3 = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 20), std3('#ffffff', 0.35, { map: ballTex }));
+ball3.castShadow = true; scene.add(ball3);
+function buildChicken() {
+  const g = new THREE.Group(), add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+  const b = add(new THREE.SphereGeometry(10, 14, 12), std3('#fbfaf3', 0.8), 0, 12, 0); b.scale.set(1.25, 1, 1);
+  add(new THREE.SphereGeometry(7, 12, 10), std3('#fbfaf3', 0.8), 9, 22, 0);
+  const beak = add(new THREE.ConeGeometry(2.4, 6, 8), std3('#ffb020', 0.5), 17, 21, 0); beak.rotation.z = -Math.PI / 2;
+  add(new THREE.BoxGeometry(5, 6, 1.6), std3('#e8302a', 0.6), 9, 30, 0);
+  add(new THREE.SphereGeometry(1.6, 8, 6), BLACK, 14, 24, 3.5); add(new THREE.SphereGeometry(1.6, 8, 6), BLACK, 14, 24, -3.5);
+  const tail = add(new THREE.ConeGeometry(5, 10, 8), std3('#fbfaf3', 0.8), -13, 18, 0); tail.rotation.z = 0.9;
+  for (const s of [-1, 1]) add(new THREE.CylinderGeometry(0.9, 0.9, 6, 6), std3('#ffb020', 0.5), 0, 3, s * 4);
+  g.visible = false; scene.add(g); return g;
+}
+const chicken = buildChicken();
+function buildCow() {
+  const g = new THREE.Group(), add = (geo, mat, x, y, z, p = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; p.add(m); return m; };
+  const spots = canvasTex(256, 128, (x, w, h) => { x.fillStyle = '#f7f5ef'; x.fillRect(0, 0, w, h); x.fillStyle = '#1d1d1f'; for (let i = 0; i < 9; i++) { x.beginPath(); x.ellipse(Math.random() * w, Math.random() * h, rnd(12, 30), rnd(8, 20), rnd(0, 3), 0, 7); x.fill(); } });
+  const hide = std3('#ffffff', 0.85, { map: spots });
+  add(new THREE.BoxGeometry(70, 34, 36), hide, 0, 42, 0);
+  const head = new THREE.Group(); head.position.set(40, 56, 0); g.add(head);
+  add(new THREE.BoxGeometry(22, 22, 22), hide, 4, 0, 0, head); add(new THREE.BoxGeometry(10, 13, 18), std3('#f2a7b3', 0.7), 18, -4, 0, head);
+  for (const s of [-1, 1]) { const h = add(new THREE.ConeGeometry(2.4, 10, 6), std3('#efe6cf', 0.5), 2, 14, s * 9, head); h.rotation.x = s * 0.5; add(new THREE.SphereGeometry(2, 8, 6), BLACK, 15, 5, s * 6, head); }
+  const legs = [];
+  for (const [x, z] of [[-26, -12], [-26, 12], [26, -12], [26, 12]]) { const l = new THREE.Group(); l.position.set(x, 26, z); g.add(l); add(new THREE.BoxGeometry(8, 26, 8), hide, 0, -13, 0, l); legs.push(l); }
+  const tail = add(new THREE.CylinderGeometry(1.2, 1.2, 24, 6), hide, -38, 40, 0); tail.rotation.z = -0.5;
+  g.userData.legs = legs; g.visible = false; scene.add(g); return g;
+}
+const cow = buildCow();
+const itemPool = [], peelPool = [];
+function poolGet(pool, make, i) { while (pool.length <= i) pool.push(make()); return pool[i]; }
+const makeItem = () => {
+  const g = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(20, 2.4, 8, 30), new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#ffb400', emissiveIntensity: 0.8 }));
+  ring.rotation.x = Math.PI / 2; ring.position.y = 2; g.add(ring);
+  const glow = new THREE.Mesh(new THREE.CircleGeometry(20, 30), new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.22, depthWrite: false })); glow.rotation.x = -Math.PI / 2; glow.position.y = 1; g.add(glow);
+  const s = emojiSprite('❓', 34); s.position.y = 30; g.add(s); g.userData.sprite = s; g.userData.type = '';
+  scene.add(g); return g;
+};
+const makePeel = () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), new THREE.MeshBasicMaterial({ map: emojiTex('🍌'), transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.y = 1.5; scene.add(m); return m; };
+const magnetSprite = emojiSprite('🧲', 22); magnetSprite.visible = false; scene.add(magnetSprite);
+
+/* ---------- částice (konfety, tráva, oheň) ---------- */
+const MAXP = 1600;
+const pGeo = new THREE.BufferGeometry();
+const pPos = new Float32Array(MAXP * 3), pCol = new Float32Array(MAXP * 3);
+pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3)); pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
+const pMat = new THREE.PointsMaterial({ size: 6, vertexColors: true, transparent: true, depthWrite: false });
+const points = new THREE.Points(pGeo, pMat); points.frustumCulled = false; scene.add(points);
+const parts = [];
+const _pc = new THREE.Color();
+function addPart(x, y, z, vx, vy, vz, g, life, col) { if (parts.length < MAXP) parts.push({ x, y, z, vx, vy, vz, g, life, c: col }); }
+function confetti(team) {
+  const gx = team === 1 ? -W / 2 : W / 2;
+  for (let i = 0; i < 260; i++) addPart(gx + rnd(-40, 40), rnd(60, 160), rnd(-120, 120), rnd(-4, 4), rnd(2, 7), rnd(-4, 4), -0.16, rnd(1.6, 3), pick([TEAM[team].col, '#ffd23f', '#ffffff', TEAM[team].light]));
+  for (const c of crowdSpots) if (c.team === team) c.cheer = 3;
+}
+function spawnPuff(view, id) {
+  const p = view.p.find((q) => q[0] === id); if (!p) return;
+  for (let i = 0; i < 8; i++) addPart(X(p[1]) + rnd(-6, 6), 3, Z(p[2]) + rnd(-6, 6), rnd(-1.5, 1.5), rnd(1, 3), rnd(-1.5, 1.5), -0.18, rnd(0.3, 0.6), '#8fd87a');
+}
+function resetLocalFx() { parts.length = 0; G.emoShown.clear(); G.emoSeq = new Map(); $('ticker').textContent = ''; G.prevPh = null; }
+
+/* ---------- kamera ---------- */
+const CAMS = [{ id: 'tv', label: 'TV přenos' }, { id: 'top', label: 'Shora' }, { id: 'me', label: 'Za mnou' }, { id: 'low', label: 'Z lajny' }];
+let camIdx = 0; try { camIdx = Math.max(0, CAMS.findIndex((c) => c.id === localStorage.getItem('bl-cam'))); } catch (e) { /* bez úložiště */ }
+const camPos = new THREE.Vector3(0, 600, 700), camLook = new THREE.Vector3(), camWantPos = new THREE.Vector3(), camWantLook = new THREE.Vector3();
+function cycleCam() {
+  camIdx = (camIdx + 1) % CAMS.length; try { localStorage.setItem('bl-cam', CAMS[camIdx].id); } catch (e) { /* bez úložiště */ }
+  $('bCam').textContent = `🎥 ${CAMS[camIdx].label}`; addTicker(`Kamera: ${CAMS[camIdx].label}`);
+}
+function updateCamera(view, t, dt) {
+  const fit = Math.max(1, (16 / 9) / camera.aspect);
+  const bx = view ? X(view.b[0]) : 0, bz = view ? Z(view.b[1]) : 0;
+  const mine = view && G.ctrls[0] ? view.p.find((q) => q[0] === G.ctrls[0].id) : null;
+  const mode = !G.mode ? 'menu' : CAMS[camIdx].id;
+  if (mode === 'menu') { const a = t * 0.07; camWantPos.set(Math.sin(a) * 950, 430, Math.cos(a) * 820); camWantLook.set(0, 0, 0); }
+  else if (mode === 'tv') { const cx = bx * 0.35; camWantPos.set(cx, 500 * fit, 600 * fit); camWantLook.set(cx, 0, 10 + bz * 0.12); }
+  else if (mode === 'top') { camWantPos.set(0, 1080 * fit, 300 * fit); camWantLook.set(0, 0, 25); }
+  else if (mode === 'low') { const cx = bx * 0.7; camWantPos.set(cx * 0.85, 95, 350 + 120 * (fit - 1)); camWantLook.set(cx, 12, bz * 0.45 - 30); }
+  else if (mode === 'me') {
+    const tx = mine ? X(mine[1]) : bx, tz = mine ? Z(mine[2]) : bz;
+    camWantPos.set(tx * 0.85, 300, tz + 380); camWantLook.set(tx * 0.9 + (bx - tx) * 0.25, 0, tz - 40 + (bz - tz) * 0.2);
+  }
+  const k = 1 - Math.pow(0.02, dt);
+  camPos.lerp(camWantPos, k); camLook.lerp(camWantLook, k);
+  camera.position.copy(camPos);
+  const sh = G.shake; G.shake = Math.max(0, G.shake - dt * 30);
+  if (sh > 0) camera.position.add(_v3.set(rnd(-sh, sh), rnd(-sh, sh), rnd(-sh, sh)));
+  camera.lookAt(camLook);
+}
+
+/* ---------- vykreslení snímku ---------- */
+const _q = new THREE.Quaternion(), _axis = new THREE.Vector3();
+function render(view, t, dt) {
+  updateCamera(view, t, dt);
+  // diváci
+  const hype = view && view.ph === 'goal';
+  crowdSpots.forEach((c, i) => {
+    c.cheer = Math.max(0, (c.cheer || 0) - dt);
+    const j = c.cheer > 0 || hype ? Math.abs(Math.sin(t * 10 + c.ph)) * 9 : Math.max(0, Math.sin(t * 2.2 + c.ph)) * 1.5;
+    _m4.compose(_v3.set(c.wx, c.wy + j, c.wz), _q4.identity(), _s3); fans.setMatrixAt(i, _m4); fanHead.setMatrixAt(i, _m4);
+  });
+  fans.instanceMatrix.needsUpdate = true; fanHead.instanceMatrix.needsUpdate = true;
+  if (!view) { renderer.render(scene, camera); return; }
+  iceMat.opacity += ((view.fx && view.fx[0] > 0 ? 0.55 : 0) - iceMat.opacity) * Math.min(1, dt * 4);
+  ice.visible = iceMat.opacity > 0.01;
+  // hráči
+  const roMap = new Map(view.ro.map((r) => [r[0], r]));
+  const now = performance.now(), seen = new Set();
+  for (const p of view.p) {
+    const [id, x, y, vx, vy, fl, face, spin] = p, ro = roMap.get(id); if (!ro) continue;
+    seen.add(id);
+    let o = P3.get(id);
+    if (o && (o.team !== ro[2] || o.hat !== ro[3] || o.lk !== ro[4])) { scene.remove(o.root); P3.delete(id); o = null; }
+    if (!o) { o = makePlayer3D(id, ro); P3.set(id, o); }
+    const local = G.ctrls.find((c) => c.id === id);
+    o.root.position.set(X(x), 0, Z(y));
+    const sp = Math.hypot(vx, vy) / 10;
+    o.walk += sp * dt * 2.2;
+    const swing = Math.sin(o.walk) * Math.min(0.9, sp * 0.35);
+    o.legs[0].rotation.z = swing; o.legs[1].rotation.z = -swing;
+    o.arms[0].rotation.z = -swing * 0.8; o.arms[1].rotation.z = swing * 0.8;
+    const stun = fl & 1, slip = fl & 2, chilli = fl & 4, zm = fl & 8, cel = fl & 128, dash = fl & 16;
+    o.root.rotation.set(0, -face, 0);
+    o.body.rotation.set(0, 0, 0); o.body.position.y = 0;
+    if (slip) { o.body.rotation.y = spin; o.body.rotation.x = 0.5; o.body.position.y = 6; }
+    else if (stun) { o.body.rotation.x = Math.sin(t * 8) * 0.25; o.body.rotation.z = -0.25; }
+    else if (dash) { o.body.rotation.z = -0.45; }
+    else o.body.rotation.z = -Math.min(0.25, sp * 0.06);
+    if (cel) { o.body.position.y = Math.abs(Math.sin(t * 13)) * 22; o.arms[0].rotation.x = -2.6; o.arms[1].rotation.x = 2.6; }
+    else { o.arms[0].rotation.x = -0.15; o.arms[1].rotation.x = 0.15; }
+    o.mouth.scale.set(1, cel ? 1.6 : slip || stun ? 0.5 : 1, 1); o.mouth.rotation.z = cel ? Math.PI : stun || slip ? 0 : Math.PI;
+    for (const e of o.eyes) e.scale.setScalar(stun ? 0.4 : 1);
+    o.stars.forEach((s, i) => { s.visible = !!stun; const a = t * 6 + i * 2.1; s.position.set(Math.cos(a) * 20, 96 + Math.sin(a * 2) * 3, Math.sin(a) * 20); });
+    o.swirl.visible = !!zm; o.swirl.material.rotation = t * 5;
+    if (chilli) for (let i = 0; i < 2; i++) addPart(X(x) - Math.cos(face) * 12 + rnd(-4, 4), rnd(4, 20), Z(y) - Math.sin(face) * 12 + rnd(-4, 4), -Math.cos(face) * 1.2, rnd(0.5, 1.5), -Math.sin(face) * 1.2, 0.05, 0.35, pick(['#ff6a00', '#ffd23f', '#ff2d2d']));
+    const isMe = !!local;
+    o.ring.visible = isMe;
+    setLabel(o, ro[1] + ((fl & 64) ? ' 🤖' : ''), isMe ? '#ffd23f' : '#ffffff');
+    const charge = local && local.ctrl.held ? local.ctrl.charge / 0.85 : 0;
+    o.charge.visible = charge > 0;
+    if (charge > 0) {
+      const c = Math.min(charge, 1.6), over = c > 1.05;
+      o.charge.geometry = CHARGE_GEOS[Math.round(Math.min(1, c) * 20)];
+      o.charge.material.color.set(over ? (Math.sin(t * 30) > 0 ? '#ff2d2d' : '#ffffff') : c > 0.7 ? '#ff9b2d' : '#ffd23f');
+      o.charge.rotation.z = face;
+    }
+    const es = G.emoShown.get(id); setBubble(o, es && now - es.t < 2600 ? es : null);
+  }
+  for (const [id, o] of P3) if (!seen.has(id)) { scene.remove(o.root); P3.delete(id); }
+  // míč nebo slepice
+  const [bx, by, bvx, bvy, br10] = view.b, r = br10 / 10;
+  const chick = view.fx && view.fx[2] > 0;
+  ball3.visible = !chick; chicken.visible = chick;
+  if (chick) {
+    chicken.position.set(X(bx), Math.abs(Math.sin(t * 16)) * 6, Z(by));
+    if (Math.hypot(bvx, bvy) > 2) chicken.rotation.y = -Math.atan2(bvy, bvx);
+    chicken.scale.setScalar(r / 10);
+  } else {
+    ball3.scale.setScalar(r); ball3.position.set(X(bx), r, Z(by));
+    const v = Math.hypot(bvx, bvy) / 10;
+    if (v > 0.01) { _axis.set(bvy / 10, 0, -bvx / 10).normalize(); _q.setFromAxisAngle(_axis, (v * dt * 60) / r); ball3.quaternion.premultiply(_q); }
+  }
+  // předměty, slupky, magnet, kráva
+  view.it.forEach(([type, x, y], i) => {
+    const g = poolGet(itemPool, makeItem, i); g.visible = true; g.position.set(X(x), 0, Z(y));
+    if (g.userData.type !== type) { g.userData.type = type; g.userData.sprite.material.map = emojiTex(PU[type]?.e || '❓'); g.userData.sprite.material.needsUpdate = true; }
+    g.userData.sprite.position.y = 30 + Math.sin(t * 4 + x) * 5; g.children[0].rotation.z = t * 1.5;
+  });
+  for (let i = view.it.length; i < itemPool.length; i++) itemPool[i].visible = false;
+  view.pe.forEach(([x, y], i) => { const m = poolGet(peelPool, makePeel, i); m.visible = true; m.position.set(X(x), 1.5, Z(y)); m.rotation.z = (x * 7 + y) % 6; });
+  for (let i = view.pe.length; i < peelPool.length; i++) peelPool[i].visible = false;
+  if (view.fx && view.fx[3] > 0) { const h = view.p.find((p) => p[0] === view.fx[4]); magnetSprite.visible = !!h; if (h) magnetSprite.position.set(X(h[1]), 112, Z(h[2])); } else magnetSprite.visible = false;
+  if (view.cow) {
+    const [cx, cy] = view.cow; cow.visible = true;
+    const px = cow.userData.px ?? cx, py = cow.userData.py ?? cy;
+    if (Math.hypot(cx - px, cy - py) > 0.3) cow.rotation.y = -Math.atan2(cy - py, cx - px);
+    cow.userData.px = cx; cow.userData.py = cy;
+    cow.position.set(X(cx), 0, Z(cy));
+    cow.userData.legs.forEach((l, i) => { l.rotation.z = Math.sin(t * 7 + (i % 2) * Math.PI) * 0.35; });
+  } else { cow.visible = false; cow.userData.px = undefined; }
+  // síť se zavlní po gólu
+  goals3.forEach((gl, i) => { gl.back.position.x = (i === 0 ? -1 : 1) * (W / 2 + GD + (view.ph === 'goal' && view.ev.length && Math.sin(t * 20) * 2)); });
+  // částice
+  let n = 0;
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const q = parts[i]; q.vy += q.g; q.x += q.vx; q.y += q.vy; q.z += q.vz; q.life -= dt;
+    if (q.y < 0.5) { q.y = 0.5; q.vx *= 0.6; q.vz *= 0.6; q.vy = 0; }
+    if (q.life <= 0) { parts.splice(i, 1); continue; }
+  }
+  for (const q of parts) { pPos[n * 3] = q.x; pPos[n * 3 + 1] = q.y; pPos[n * 3 + 2] = q.z; _pc.set(q.c); pCol[n * 3] = _pc.r; pCol[n * 3 + 1] = _pc.g; pCol[n * 3 + 2] = _pc.b; n++; }
+  pGeo.setDrawRange(0, n); pGeo.attributes.position.needsUpdate = true; pGeo.attributes.color.needsUpdate = true;
+  // odpočet výkopu a rozcvička
+  const cd = $('count');
+  if (view.ph === 'kick' && view.pt > 0) { cd.hidden = false; cd.textContent = String(Math.ceil(view.pt / 10)); } else cd.hidden = true;
+  $('practice').hidden = !(view.pr && (G.mode === 'host' || G.mode === 'client'));
+  renderer.render(scene, camera);
+}
+
+
+/* klient: interpolace snímků */
+function interpView() {
+  const sn = G.snaps; if (!sn.length) return null;
+  const rt = performance.now() - 110;
+  let a = sn[0], b = sn[sn.length - 1];
+  for (let i = sn.length - 1; i > 0; i--) if (sn[i - 1].t <= rt) { a = sn[i - 1]; b = sn[i]; break; }
+  if (b.t <= a.t || rt >= b.t) return { ...b.s, p: b.s.p.map((x) => [...x]) };
+  const k = clamp((rt - a.t) / (b.t - a.t), 0, 1), L = (u, v) => u + (v - u) * k;
+  const s = b.s;
+  const p = s.p.map((q) => { const o = a.s.p.find((x) => x[0] === q[0]); if (!o) return [...q]; const r = [...q]; r[1] = L(o[1], q[1]); r[2] = L(o[2], q[2]); return r; });
+  const ball = [...s.b]; if (Math.hypot(a.s.b[0] - s.b[0], a.s.b[1] - s.b[1]) < 120) { ball[0] = L(a.s.b[0], s.b[0]); ball[1] = L(a.s.b[1], s.b[1]); }
+  return { ...s, p, b: ball };
+}
+/* klient: předpověď vlastního pohybu, ať ovládání nezpožďuje síť */
+function predictSelf(view, inp, dt) {
+  const latest = G.snaps[G.snaps.length - 1]?.s; if (!latest) return;
+  const srv = latest.p.find((q) => q[0] === uid); if (!srv) { G.pred = null; return; }
+  const fl = srv[5], f = dt * 60, ice = latest.fx[0] > 0;
+  if (!G.pred) G.pred = { x: srv[1], y: srv[2], vx: 0, vy: 0 };
+  const P = G.pred;
+  if ((fl & 3) || latest.ph === 'kick') { P.x = srv[1]; P.y = srv[2]; P.vx = srv[3] / 10; P.vy = srv[4] / 10; }
+  else {
+    let mx = inp.mx, my = inp.my; if (fl & 8) { mx = -mx; my = -my; }
+    const acc = (ice ? 0.17 : 0.42) * (fl & 4 ? 1.7 : 1);
+    P.vx += mx * acc * f; P.vy += my * acc * f; const d = Math.pow(ice ? 0.986 : 0.9, f); P.vx *= d; P.vy *= d;
+    P.x += P.vx * f; P.y += P.vy * f;
+    const tx = srv[1] + srv[3] / 10 * 5, ty = srv[2] + srv[4] / 10 * 5, ex = tx - P.x, ey = ty - P.y;
+    if (hyp(ex, ey) > 90) { P.x = tx; P.y = ty; } else { P.x += ex * 0.1; P.y += ey * 0.1; }
+  }
+  const mine = view.p.find((q) => q[0] === uid); if (mine) { mine[1] = P.x; mine[2] = P.y; if (hyp(inp.mx, inp.my) > 0.2) mine[6] = Math.atan2(inp.my, inp.mx); }
+}
+
+/* =====================================================================
+   HLAVNÍ SMYČKA
+===================================================================== */
+let lastT = performance.now(), acc = 0, sendT = 0, lastSent = '', lobbyT = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  const t = now / 1000;
+  let view = null;
+  const frozen = G.paused && (G.mode === 'solo' || G.mode === 'local2');
+  if (frozen) { view = G.sim.pack(); }
+  else if (G.mode === 'solo' || G.mode === 'local2' || G.mode === 'host') {
+    const s = G.sim, inputs = G.mode === 'host' ? hostReadPeers() : new Map();
+    for (const c of G.ctrls) inputs.set(c.id, G.paused ? { mx: 0, my: 0, ks: c.ctrl.ks, kp: 0, ds: c.ctrl.ds } : c.ctrl.poll(dt));
+    acc += dt * (s.phase === 'goal' && s.pt > 1.7 ? 0.35 : 1);
+    let n = 0;
+    while (acc >= 1 / 60 && n < 5) {
+      for (const p of s.players) if (p.bot) inputs.set(p.id, botInput(s, p, 1 / 60));
+      s.step(1 / 60, inputs); acc -= 1 / 60; n++;
+    }
+    view = s.pack();
+    if (G.mode === 'host') {
+      sendT -= dt;
+      if (sendT <= 0) { sendT = 1 / 30; G.ch.presence({ role: 'host', code: G.code, uid, gn: `Zápas ${myName()}`, gp: s.players.filter((p) => !p.bot).length, ph: s.phase === 'wait' ? 'wait' : 'play', s: view, emo: G.emo }).catch(() => {}); }
+      advT -= dt; if (advT <= 0) { advT = 1; hostAdvertise(false); }
+    }
+    if (s.phase === 'end' && !G.endShown) showEnd(view);
+  } else if (G.mode === 'client') {
+    clientRead();
+    if (G.mode === 'client') {
+      const c0 = G.ctrls[0].ctrl, inp = G.paused ? { mx: 0, my: 0, ks: c0.ks, kp: 0, ds: c0.ds } : c0.poll(dt);
+      sendT -= dt;
+      const key = JSON.stringify(inp) + G.wantTeam;
+      if (key !== lastSent || sendT <= 0) { lastSent = key; sendT = 0.5; G.ch.presence({ role: 'player', code: G.code, uid, nm: myName(), hat: me.hat, lk: myLook(), tm: G.wantTeam, i: inp }).catch(() => {}); }
+      view = interpView();
+      if (view) predictSelf(view, inp, dt);
+      if (view && view.ph === 'end' && !G.endShown) showEnd(view);
+      if (view && view.ph !== 'end') G.endShown = false;
+      if (!view) { $('lbNote').textContent = 'Čekám na hostitele…'; }
+    }
+  }
+  if (view) {
+    if (G.lastEv === -1) G.lastEv = view.ev.length ? view.ev[view.ev.length - 1][0] : 0;
+    handleEvents(view); readEmotes(); updateHUD(view);
+    lobbyT -= dt; if (lobbyT <= 0) { lobbyT = 0.3; updateLobby(view); }
+  }
+  render(view || G.idleView, t, dt);
+  previewFrame(t, dt);
+  requestAnimationFrame(frame);
+}
+
+/* =====================================================================
+   UI
+===================================================================== */
+function updateHUD(v) {
+  $('scR').textContent = v.sc[0]; $('scB').textContent = v.sc[1];
+  let c;
+  if (v.pr) c = 'ROZCVIČKA';
+  else if (v.gd) c = 'ZLATÝ GÓL';
+  else { const s = Math.ceil(v.tm / 10); c = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+  $('clock').textContent = c;
+}
+function updateLobby(v) {
+  const online = G.mode === 'host' || G.mode === 'client';
+  const lb = $('lobby');
+  lb.hidden = !online || v.ph !== 'wait';
+  if (lb.hidden) return;
+  $('lbCode').textContent = G.mode === 'host' ? `Tvůj zápas · ${G.code}` : `Zápas ${G.code}`;
+  const inv = NET === 'p2p'; $('lbInvite').hidden = !inv;
+  if (inv) { const link = location.href.split('#')[0] + '#' + G.code; if ($('lbLink').value !== link) $('lbLink').value = link; }
+  if (inv && G.mode === 'host') $('lbNote').textContent = `Pošli kámošům odkaz (nebo kód ${G.code}). Než začne výkop, můžete se rozehřát.`;
+  for (const [ul, team] of [[$('lbR'), 0], [$('lbB'), 1]]) {
+    ul.textContent = '';
+    for (const r of v.ro.filter((x) => x[2] === team)) { const li = document.createElement('li'); li.textContent = r[1] + (r[0].startsWith('bot') ? ' 🤖' : '') + (r[0] === uid ? ' (ty)' : ''); ul.appendChild(li); }
+  }
+  const host = G.mode === 'host';
+  $('lbStart').hidden = !host; $('lbOpts').hidden = !host;
+  if (G.mode === 'client') $('lbNote').textContent = 'Hostitel spustí výkop, až budete všichni. Zatím se rozehřejte.';
+}
+function startUI() {
+  $('menu').hidden = true; $('endScreen').hidden = true; G.endShown = false; setPause(false); showLegend();
+  $('board').hidden = false; $('topbtns').hidden = false; $('emotes').hidden = G.mode === 'local2';
+  $('touch').hidden = !isTouch;
+}
+function openMenu() {
+  if (G.mode === 'host' || G.mode === 'client') leaveOnline();
+  G.mode = null; G.sim = null; G.ctrls = []; G.snaps = [];
+  $('lobby').hidden = true; $('board').hidden = true; $('topbtns').hidden = true; $('emotes').hidden = true; $('touch').hidden = true; $('endScreen').hidden = true;
+  $('menu').hidden = false; renderMatches(); setPause(false); $('legend').hidden = true;
+}
+/* ---- pauza, nápověda kláves, celá obrazovka, instalace (pro PC) ---- */
+function setPause(on) {
+  G.paused = !!on && !!G.mode; $('pauseScreen').hidden = !G.paused;
+  if (!G.paused) return;
+  keys.clear();
+  const online = G.mode === 'host' || G.mode === 'client';
+  $('pauseNote').textContent = online ? 'Online zápas běží dál, tvoje postavička zatím stojí.' : 'Hra stojí, dokud nebudeš pokračovat.';
+  $('pRestart').hidden = online;
+  $('pResume').focus();
+}
+function restartMatch() {
+  if (!G.sim || !(G.mode === 'solo' || G.mode === 'local2')) return;
+  resetLocalFx(); G.sim.startMatch(); G.endShown = false; $('endScreen').hidden = true; setPause(false); showLegend();
+}
+function legendHTML() {
+  const k = (x) => `<b>${x}</b>`;
+  if (G.mode === 'local2') return [`Hráč 1: ${k('WASD')} běh · ${k('F')} kop · ${k('G')} strčení`, `Hráč 2: ${k('šipky')} běh · ${k('Enter')} kop · ${k('pravý Shift')} strčení`, `${k('V')} kamera · ${k('Esc')} pauza · ${k('H')} skrýt nápovědu`];
+  return [`${k('WASD')} běh`, `${k('mezerník')} kop (drž = silnější)`, `${k('Shift')} strčení`, `${k('1–4')} smajlíky`, `${k('V')} kamera`, `${k('Esc')} pauza`, `${k('H')} skrýt nápovědu`];
+}
+let legendT = 0;
+function showLegend() {
+  const l = $('legend'); l.innerHTML = legendHTML().map((x) => `<span>${x}</span>`).join('');
+  l.hidden = false; l.classList.remove('fade'); clearTimeout(legendT); legendT = setTimeout(() => l.classList.add('fade'), 12000);
+}
+function toggleLegend() { const l = $('legend'); if (l.hidden || l.classList.contains('fade')) showLegend(); else { clearTimeout(legendT); l.classList.add('fade'); } }
+$('pResume').addEventListener('click', () => setPause(false));
+$('pRestart').addEventListener('click', restartMatch);
+$('pMenu').addEventListener('click', openMenu);
+function toggleFull() {
+  try {
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else document.documentElement.requestFullscreen?.().catch(() => addTicker('Celá obrazovka tady nejde. Zkus klávesu F11.'));
+  } catch (e) { addTicker('Celá obrazovka tady nejde. Zkus klávesu F11.'); }
+}
+$('bFull').addEventListener('click', toggleFull); $('bCam').addEventListener('click', cycleCam); $('bCam').textContent = `🎥 ${CAMS[camIdx].label}`; $('bFull2').addEventListener('click', toggleFull);
+(async () => {
+  try {
+    const d = window.claude && window.claude.use ? await window.claude.use('desktop') : null;
+    if (!d || !d.install || d.fs) return;
+    const b = $('bInstall');
+    const offer = (st) => {
+      if (st === 'available') { b.textContent = '💻 Nainstalovat jako aplikaci'; b.hidden = false; b.onclick = () => d.install.request().then(() => d.install.state().then(offer)).catch(() => {}); }
+      else if (st === 'installed' && d.install.open) { b.textContent = '💻 Otevřít v aplikaci'; b.hidden = false; b.onclick = () => d.install.open().catch(() => {}); }
+      else b.hidden = true;
+    };
+    offer(await d.install.state());
+  } catch (e) { /* instalace není k dispozici */ }
+})();
+function showEnd(v) {
+  G.endShown = true;
+  const [a, b] = v.sc;
+  $('endEyebrow').textContent = 'Konec zápasu';
+  $('endTitle').textContent = a === b ? 'Remíza. Nikdo nevyhrál, všichni prohráli.' : `Vyhráli ${a > b ? TEAM[0].name : TEAM[1].name} ${a > b ? TEAM[0].icon : TEAM[1].icon}`;
+  $('endR').textContent = a; $('endB').textContent = b;
+  const box = $('awards'); box.textContent = '';
+  for (const [ic, title, id, txt] of v.aw || []) {
+    const d = document.createElement('div'); d.className = 'award';
+    const i = document.createElement('i'); i.textContent = ic;
+    const inner = document.createElement('div'); const bt = document.createElement('b'); bt.textContent = `${title}: ${nameOf(v, id)}`;
+    const sp = document.createElement('span'); sp.textContent = txt; inner.append(bt, sp); d.append(i, inner); box.appendChild(d);
+  }
+  const canAgain = G.mode !== 'client';
+  $('endAgain').hidden = !canAgain;
+  const lvl = LEVELS[G.sim?.botLevel ?? 1];
+  const humansWon = G.mode === 'solo' && a > b;
+  $('endNote').textContent = G.mode === 'client' ? 'Odvetu spouští hostitel. Zůstaň na stránce, hra pak pokračuje sama.'
+    : G.mode === 'solo' ? `Obtížnost botů: ${lvl.label.slice(3)}.${humansWon && G.sim.botLevel < 3 ? ' Na tohle už jsi moc dobrý, zkus v menu těžší boty.' : ''}` : '';
+  $('endScreen').hidden = false;
+}
+$('endAgain').addEventListener('click', () => {
+  if (!G.sim) return;
+  $('endScreen').hidden = true; G.endShown = false;
+  if (G.mode === 'host') { G.sim.backToWait(); fillBots(); }
+  else G.sim.startMatch();
+});
+$('endMenu').addEventListener('click', openMenu);
+$('bMenu').addEventListener('click', () => setPause(true));
+$('bSound').addEventListener('click', () => { Snd.init(); Snd.on = !Snd.on; $('bSound').textContent = Snd.on ? '🔊 Zvuk' : '🔇 Ticho'; $('bSound').setAttribute('aria-pressed', String(!Snd.on)); });
+$('bVoice').addEventListener('click', () => { voice.on = !voice.on; $('bVoice').setAttribute('aria-pressed', String(voice.on)); $('bVoice').textContent = voice.on ? '🎙️ Komentátor mluví' : '🎙️ Komentátor'; if (voice.on) speak('Dobrý večer, vítejte u přenosu Banánové ligy.'); });
+$('lbTeam').addEventListener('click', () => {
+  if (G.mode === 'host') { const p = G.sim.find(uid); if (p) { p.team = 1 - p.team; fillBots(); } }
+  else if (G.mode === 'client') { const r = G.snaps[G.snaps.length - 1]?.s.ro.find((x) => x[0] === uid); G.wantTeam = r ? 1 - r[2] : 1; }
+});
+$('lbStart').addEventListener('click', () => { if (G.mode === 'host') { fillBots(); G.sim.len = G.len || 180; G.sim.startMatch(); } });
+$('lbLeave').addEventListener('click', openMenu);
+$('optBots').addEventListener('click', () => { G.bots = !G.bots; $('optBots').setAttribute('aria-pressed', String(G.bots)); fillBots(); });
+document.querySelectorAll('[data-len]').forEach((b) => b.addEventListener('click', () => {
+  G.len = +b.dataset.len; document.querySelectorAll('[data-len]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+}));
+
+// šatna: jméno, vzhled a živý 3D náhled
+const nameIn = $('nameIn'); nameIn.value = me.name;
+nameIn.addEventListener('input', () => { me.name = nameIn.value.slice(0, 14); savePrefs(); });
+const CUST = [
+  { key: 'hat', label: 'Hlava', opts: HATS.map((h) => [h.id, h.label]) },
+  { key: 'hair', label: 'Vlasy', sw: HAIRS },
+  { key: 'skin', label: 'Pleť', sw: SKINS },
+  { key: 'face', label: 'Obličej', opts: FACES.map((f, i) => [i, f.label]) },
+  { key: 'eyes', label: 'Oči', opts: EYES.map((e, i) => [i, e.label]) },
+  { key: 'shoes', label: 'Kopačky', sw: SHOES },
+  { key: 'num', label: 'Číslo', num: true },
+];
+function buildCustomizer() {
+  const box = $('cust'); box.textContent = '';
+  for (const c of CUST) {
+    const row = document.createElement('div'); row.className = 'crow';
+    const lab = document.createElement('span'); lab.textContent = c.label; row.appendChild(lab);
+    const wrap = document.createElement('div'); wrap.className = c.num ? 'numbox' : 'hats';
+    if (c.num) {
+      const minus = document.createElement('button'); minus.className = 'hat'; minus.textContent = '−'; minus.setAttribute('aria-label', 'Menší číslo');
+      const inp = document.createElement('input'); inp.type = 'number'; inp.min = 1; inp.max = 99; inp.value = me.num; inp.id = 'numIn'; inp.setAttribute('aria-label', 'Číslo na dresu');
+      const plus = document.createElement('button'); plus.className = 'hat'; plus.textContent = '+'; plus.setAttribute('aria-label', 'Větší číslo');
+      const set = (v) => { me.num = clampInt(v, 1, 99); inp.value = me.num; savePrefs(); };
+      minus.onclick = () => set(me.num - 1); plus.onclick = () => set(me.num + 1); inp.onchange = () => set(inp.value);
+      wrap.append(minus, inp, plus);
+    } else if (c.sw) {
+      c.sw.forEach((col, i) => { const b = document.createElement('button'); b.className = 'sw'; b.style.background = col; b.setAttribute('aria-label', `${c.label} ${i + 1}`); b.setAttribute('aria-pressed', String(me[c.key] === i)); b.onclick = () => { me[c.key] = i; savePrefs(); buildCustomizer(); }; wrap.appendChild(b); });
+    } else {
+      for (const [val, text] of c.opts) { const b = document.createElement('button'); b.className = 'hat'; b.textContent = text; b.setAttribute('aria-pressed', String(me[c.key] === val)); b.onclick = () => { me[c.key] = val; savePrefs(); buildCustomizer(); }; wrap.appendChild(b); }
+    }
+    row.appendChild(wrap); box.appendChild(row);
+  }
+}
+buildCustomizer();
+$('bRnd').addEventListener('click', () => {
+  Object.assign(me, parseLook(seededLook(Math.random()))); me.hat = pick(HATS).id; savePrefs(); buildCustomizer(); prev.hop = 1;
+});
+let prevKit = 0;
+$('bKit').addEventListener('click', () => { prevKit = 1 - prevKit; $('bKit').textContent = `Dres: ${TEAM[prevKit].icon} ${TEAM[prevKit].name}`; });
+function savePrefs() {
+  try { localStorage.setItem('bl-me', JSON.stringify(me)); } catch (e) { /* bez úložiště */ }
+  if (NET === 'claude') room?.presence({ nm: myName() }).catch(() => {});
+}
+// 3D náhled v šatně (vlastní malé plátno)
+const prev = { r: null, scene: null, cam: null, obj: null, key: '', rot: -1.2, drag: null, hop: 0, auto: true };
+(function initPreview() {
+  const c = $('preview');
+  prev.r = new THREE.WebGLRenderer({ canvas: c, antialias: true, alpha: true });
+  prev.r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); prev.r.outputColorSpace = THREE.SRGBColorSpace;
+  prev.r.toneMapping = THREE.ACESFilmicToneMapping; prev.r.shadowMap.enabled = true;
+  prev.scene = new THREE.Scene();
+  prev.scene.add(new THREE.HemisphereLight('#dfeaff', '#334', 1.1));
+  const k = new THREE.DirectionalLight('#fff3df', 2.4); k.position.set(120, 260, 180); k.castShadow = true; k.shadow.mapSize.set(1024, 1024);
+  Object.assign(k.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, near: 10, far: 600 }); prev.scene.add(k);
+  const rimL = new THREE.DirectionalLight('#ffd23f', 1.2); rimL.position.set(-200, 120, -150); prev.scene.add(rimL);
+  const pod = new THREE.Mesh(new THREE.CylinderGeometry(46, 52, 10, 40), std3('#22344d', 0.5)); pod.position.y = -5; pod.receiveShadow = true; prev.scene.add(pod);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(49, 1.6, 8, 48), new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#ffb400', emissiveIntensity: 0.7 })); rim.rotation.x = Math.PI / 2; rim.position.y = 0.2; prev.scene.add(rim);
+  prev.cam = new THREE.PerspectiveCamera(30, 2, 1, 2000);
+  c.addEventListener('pointerdown', (e) => { prev.drag = { x: e.clientX, rot: prev.rot }; prev.auto = false; c.setPointerCapture(e.pointerId); });
+  c.addEventListener('pointermove', (e) => { if (prev.drag) prev.rot = prev.drag.rot + (e.clientX - prev.drag.x) * 0.012; });
+  c.addEventListener('pointerup', () => { prev.drag = null; });
+  c.addEventListener('dblclick', () => { prev.hop = 1; });
+})();
+function previewFrame(t, dt) {
+  if ($('menu').hidden) return;
+  const c = $('preview'), w = c.clientWidth, h = c.clientHeight;
+  if (!w || !h) return;
+  if (c.width !== Math.round(w * prev.r.getPixelRatio()) || c.height !== Math.round(h * prev.r.getPixelRatio())) { prev.r.setSize(w, h, false); prev.cam.aspect = w / h; prev.cam.updateProjectionMatrix(); }
+  const key = JSON.stringify([me, prevKit]);
+  if (key !== prev.key) {
+    prev.key = key;
+    if (prev.obj) prev.scene.remove(prev.obj.root);
+    prev.obj = buildPlayer('preview', ['preview', myName(), prevKit, me.hat, myLook()]);
+    prev.scene.add(prev.obj.root);
+  }
+  const o = prev.obj;
+  if (prev.auto) prev.rot = -1.57 + Math.sin(t * 0.55) * 1.05;
+  o.root.rotation.y = prev.rot;
+  // každých pár vteřin si panďulák kopne nebo zaskáče
+  const cyc = t % 5;
+  o.legs[0].rotation.z = cyc > 3.6 && cyc < 4.2 ? Math.sin((cyc - 3.6) / 0.6 * Math.PI) * 1.1 : 0;
+  o.arms[0].rotation.x = -0.15 - (cyc > 3.6 && cyc < 4.2 ? 0.6 : 0); o.arms[1].rotation.x = 0.15;
+  prev.hop = Math.max(0, prev.hop - dt * 1.6);
+  o.body.position.y = Math.abs(Math.sin(t * 2.2)) * 2 + (prev.hop > 0 ? Math.abs(Math.sin(prev.hop * Math.PI * 2)) * 26 : 0);
+  if (prev.hop > 0) { o.arms[0].rotation.x = -2.6; o.arms[1].rotation.x = 2.6; }
+  const fit = Math.max(1, 1.6 / prev.cam.aspect);
+  prev.cam.position.set(0, 70, 195 * fit); prev.cam.lookAt(0, 50, 0);
+  prev.r.render(prev.scene, prev.cam);
+}
+
+// nastavení hry bez internetu (pamatuje si poslední volbu)
+const setup = { who: 'solo', size: 2, lvl: 1, mlen: 180 };
+try { Object.assign(setup, JSON.parse(localStorage.getItem('bl-setup') || '{}')); } catch (e) { /* bez úložiště */ }
+for (const box of [$('lvlBox'), $('olvlBox')]) LEVELS.forEach((l, i) => { const b = document.createElement('button'); b.className = 'hat'; b.dataset.val = String(i); if (box.id === 'olvlBox') b.dataset.olvl = String(i); b.textContent = l.label; box.appendChild(b); });
+function syncSetup() {
+  document.querySelectorAll('.setup [data-opt]').forEach((g) => g.querySelectorAll('[data-val]').forEach((b) => b.setAttribute('aria-pressed', String(String(setup[g.dataset.opt]) === b.dataset.val))));
+  const n = setup.size, two = setup.who === 'local2';
+  let txt;
+  if (two) txt = n === 1 ? 'Ty (WASD) proti kámošovi (šipky), bez botů.' : `Každý z vás má ${n - 1 === 1 ? 'jednoho bota' : `${n - 1} boty`} v týmu.`;
+  else txt = n === 1 ? 'Ty sám proti jednomu botovi.' : `Ty a ${n - 1 === 1 ? 'jeden bot' : `${n - 1} boti`} proti ${n === 2 ? 'dvěma' : n === 3 ? 'třem' : n === 4 ? 'čtyřem' : 'pěti'} botům.`;
+  $('setupNote').textContent = `${txt} Obtížnost: ${LEVELS[setup.lvl].label.slice(3)}.`;
+  $('mPlayNote').textContent = `${n} na ${n} · ${setup.mlen / 60} min`;
+  try { localStorage.setItem('bl-setup', JSON.stringify(setup)); } catch (e) { /* bez úložiště */ }
+}
+document.querySelectorAll('.setup [data-opt]').forEach((g) => g.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-val]'); if (!b) return;
+  const k = g.dataset.opt; setup[k] = k === 'who' ? b.dataset.val : +b.dataset.val; syncSetup();
+}));
+syncSetup();
+$('mPlay').addEventListener('click', () => {
+  Snd.init(); savePrefs();
+  const two = setup.who === 'local2', n = setup.size;
+  G.mode = two ? 'local2' : 'solo'; G.myId = two ? 'p1' : 'me';
+  const s = G.sim = new Sim(); s.len = setup.mlen; s.botLevel = setup.lvl;
+  const hats = HATS.map((h) => h.id).filter((h) => h !== 'none');
+  let bn = 0; const bot = (team) => { s.addPlayer('bot' + bn, BOT_NAMES[bn % BOT_NAMES.length], team, hats[(bn * 3 + 1) % hats.length], true); bn++; };
+  s.addPlayer(G.myId, myName(), 0, me.hat, false, myLook());
+  if (two) s.addPlayer('p2', 'Hráč 2', 1, 'viking');
+  while (s.teamCount(0) < n) bot(0);
+  while (s.teamCount(1) < n) bot(1);
+  G.ctrls = two ? [{ id: 'p1', ctrl: new Controller(MAPS.p1, 0, false) }, { id: 'p2', ctrl: new Controller(MAPS.p2, 1, false) }]
+    : [{ id: 'me', ctrl: new Controller(MAPS.solo, 0, isTouch) }];
+  resetLocalFx(); startUI(); s.startMatch(); G.lastEv = 0;
+});
+// online čekárna: velikost týmů a obtížnost botů
+G.osize = 2; G.olvl = 1;
+function syncOnlineOpts() {
+  document.querySelectorAll('[data-osize]').forEach((x) => x.setAttribute('aria-pressed', String(+x.dataset.osize === G.osize)));
+  document.querySelectorAll('[data-olvl]').forEach((x) => x.setAttribute('aria-pressed', String(+x.dataset.olvl === G.olvl)));
+}
+document.querySelectorAll('[data-osize]').forEach((b) => b.addEventListener('click', () => { G.osize = +b.dataset.osize; syncOnlineOpts(); fillBots(); }));
+document.querySelectorAll('[data-olvl]').forEach((b) => b.addEventListener('click', () => { G.olvl = +b.dataset.olvl; if (G.sim) G.sim.botLevel = G.olvl; syncOnlineOpts(); }));
+syncOnlineOpts();
+$('mHost').addEventListener('click', () => { if (NET) hostOnline(); });
+$('joinBtn').addEventListener('click', () => { const c = $('codeIn').value.trim().replace(/^.*#/, ''); if (!/^[a-z0-9-]{3,24}$/i.test(c)) { menuMsg('Napiš kód zápasu, třeba knedlik-427.'); return; } joinOnline(c.toLowerCase()); });
+$('codeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinBtn').click(); });
+$('lbCopy').addEventListener('click', () => { const v = $('lbLink').value; const ok = () => { $('lbCopy').textContent = 'Zkopírováno ✓'; setTimeout(() => { $('lbCopy').textContent = 'Kopírovat'; }, 1600); }; navigator.clipboard?.writeText(v).then(ok, () => { $('lbLink').select(); }) ?? $('lbLink').select(); });
+
+// pozadí menu: boti hrají sami
+(() => {
+  const s = new Sim(); s.practice = true;
+  ['Bot Pepa', 'Robo-Jarmila', 'Bot Kecal', 'Bot Franta'].forEach((n, i) => s.addPlayer('bot' + i, n, i % 2, HATS[(i * 3 + 1) % HATS.length].id, true));
+  let a = 0, last = performance.now();
+  const tick = () => {
+    if (!G.mode) {
+      const now = performance.now(); a += Math.min(0.05, (now - last) / 1000); last = now;
+      const inp = new Map();
+      while (a >= 1 / 60) { for (const p of s.players) inp.set(p.id, botInput(s, p, 1 / 60)); s.step(1 / 60, inp); a -= 1 / 60; }
+      G.idleView = s.pack();
+    } else last = performance.now();
+    setTimeout(tick, 16);
+  };
+  tick();
+})();
+
+(async () => {
+  try { const t = window.claude && window.claude.use ? await window.claude.use('tts') : null; if (t) { voice.tts = t; $('bVoice').hidden = false; } } catch (e) { /* bez hlasu */ }
+})();
+initRoom();
+requestAnimationFrame(frame);
+window.__bl = { G, Sim, botInput, LEVELS, get room() { return room; } };
+})();
+</script>
+
+</body>
+</html>
